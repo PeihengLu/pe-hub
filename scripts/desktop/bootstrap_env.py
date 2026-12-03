@@ -152,13 +152,19 @@ def main(argv: list[str] | None = None) -> int:
         raise RuntimeError(f"Expected Python interpreter at {python_exe} after micromamba create")
 
     pip_env = base_env.copy()
+    pip_env.pop("PIP_CONSTRAINT", None)
     constraints = bundle_dir / "requirements" / "constraints.txt"
-    if constraints.is_file():
-        pip_env["PIP_CONSTRAINT"] = str(constraints)
+    # Pass constraints via `-c` rather than PIP_CONSTRAINT because pip splits
+    # PIP_CONSTRAINT on whitespace (breaking paths like `/Applications/PE Hub.app/...`).
+    constraint_args = ["-c", str(constraints)] if constraints.is_file() else []
 
     if is_windows:
         _log("Checking optional ViennaRNA availability on Windows (best-effort) ...")
-        rc = _run([str(python_exe), "-m", "pip", "install", "ViennaRNA"], env=pip_env, check=False)
+        rc = _run(
+            [str(python_exe), "-m", "pip", "install", *constraint_args, "ViennaRNA"],
+            env=pip_env,
+            check=False,
+        )
         if rc != 0:
             _log(
                 "Note: ViennaRNA is not available as a prebuilt Windows wheel. "
@@ -172,16 +178,19 @@ def main(argv: list[str] | None = None) -> int:
     pe_ensemble = bundle_dir / "services" / "pe-ensemble"
 
     _log("Installing pe-common, pe-db, and pe-ensemble ...")
-    _run([str(python_exe), "-m", "pip", "install", str(pe_common)], env=pip_env)
-    _run([str(python_exe), "-m", "pip", "install", str(pe_db)], env=pip_env)
-    _run([str(python_exe), "-m", "pip", "install", f"{pe_ensemble}[library]"], env=pip_env)
+    _run([str(python_exe), "-m", "pip", "install", *constraint_args, str(pe_common)], env=pip_env)
+    _run([str(python_exe), "-m", "pip", "install", *constraint_args, str(pe_db)], env=pip_env)
+    _run(
+        [str(python_exe), "-m", "pip", "install", *constraint_args, f"{pe_ensemble}[library]"],
+        env=pip_env,
+    )
 
     # 3. Optional OptiPrime / JAX stack (graceful on Windows).
     warnings: list[str] = []
     if args.install_optiprime:
         _log("Installing optional OptiPrime dependencies (JAX/Flax/rs3) ...")
         rc_opt = _run(
-            [str(python_exe), "-m", "pip", "install", f"{pe_ensemble}[optiprime]"],
+            [str(python_exe), "-m", "pip", "install", *constraint_args, f"{pe_ensemble}[optiprime]"],
             env=pip_env,
             check=False,
         )
