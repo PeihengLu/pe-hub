@@ -51,10 +51,10 @@ export default function HomePage() {
                 <span
                   className={`text-xs font-medium px-2 py-1 rounded-full ${
                     up
-                      ? 'bg-emerald-950/50 text-emerald-300'
+                      ? 'bg-emerald-100 text-emerald-800'
                       : state.status === 'checking'
-                        ? 'bg-amber-950/50 text-amber-200'
-                        : 'bg-red-950/50 text-red-300'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-red-100 text-red-800'
                   }`}
                 >
                   {up ? 'Online' : state.status === 'checking' ? 'Checking…' : 'Offline'}

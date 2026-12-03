@@ -8,7 +8,12 @@ interface CardProps {
 
 export default function Card({ children, className, title }: CardProps) {
   return (
-    <div className={clsx('bg-surface rounded-lg shadow-md border border-line', className)}>
+    <div
+      className={clsx(
+        'bg-surface rounded-xl shadow-sm border border-line',
+        className
+      )}
+    >
       {title && (
         <h2 className="px-6 py-4 text-xl font-bold text-ink border-b border-line">{title}</h2>
       )}

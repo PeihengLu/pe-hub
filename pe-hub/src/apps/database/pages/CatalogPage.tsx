@@ -7,13 +7,17 @@ import peDbApi from '@apps/database/services/peDbApi'
 import StatisticsCharts from '@apps/database/components/StatisticsCharts'
 import { useCatalogFilterOptions } from '@/hooks/useCatalogFilterOptions'
 
-type Tab = 'studies' | 'datasets' | 'datasheets' | 'statistics'
+type Tab = 'studies' | 'datasets' | 'datasheets'
 
 export default function CatalogPage() {
   const [tab, setTab] = useState<Tab>('studies')
   const [studyFilter, setStudyFilter] = useState('')
   const { optionsByAttribute, isLoading: catalogOptionsLoading } = useCatalogFilterOptions()
   const studyOptions = optionsByAttribute.study ?? []
+
+  const statsQuery = useQuery('pe-db-statistics', () => peDbApi.getStatistics(), {
+    select: (r) => r.data,
+  })
 
   const studiesQuery = useQuery('pe-db-studies', () => peDbApi.listStudies(), {
     enabled: tab === 'studies',
@@ -38,123 +42,36 @@ export default function CatalogPage() {
     }
   )
 
-  const statsQuery = useQuery('pe-db-statistics', () => peDbApi.getStatistics(), {
-    enabled: tab === 'statistics',
-    select: (r) => r.data,
-  })
-
-  const activeQuery =
-    tab === 'studies'
-      ? studiesQuery
-      : tab === 'datasets'
-        ? datasetsQuery
-        : tab === 'datasheets'
-          ? datasheetsQuery
-          : statsQuery
+  const tableQuery =
+    tab === 'studies' ? studiesQuery : tab === 'datasets' ? datasetsQuery : datasheetsQuery
 
   const tabs: { id: Tab; label: string }[] = [
     { id: 'studies', label: 'Studies' },
     { id: 'datasets', label: 'Datasets' },
     { id: 'datasheets', label: 'Datasheets' },
-    { id: 'statistics', label: 'Statistics' },
   ]
 
   return (
     <div className="space-y-6">
       <Card title="PE Database Catalog">
         <p className="text-ink-muted text-sm">
-          Browse catalog metadata served by the PE Database API. Use the filter
-          for datasets and datasheets when exploring a specific study.
+          Summary statistics for the catalog, then browse studies, datasets, and
+          datasheets. Use the study filter when exploring a specific study.
         </p>
-        {(tab === 'datasets' || tab === 'datasheets') && (
-          <div className="mt-4">
-            <label className="block text-sm font-medium text-ink-muted mb-1">
-              Study filter (optional)
-            </label>
-            <select
-              value={studyFilter}
-              onChange={(e) => setStudyFilter(e.target.value)}
-              disabled={catalogOptionsLoading}
-              className="w-full max-w-xs px-3 py-2 border border-line-strong rounded-lg text-sm bg-surface disabled:bg-surface-raised"
-            >
-              <option value="">All studies</option>
-              {studyOptions.map((study) => (
-                <option key={study} value={study}>
-                  {study}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
       </Card>
 
-      <div className="flex flex-wrap gap-2">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-              tab === t.id
-                ? 'bg-primary-600 text-canvas'
-                : 'bg-surface text-ink-muted border border-line hover:bg-canvas'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {statsQuery.isLoading && <LoadingSpinner message="Loading statistics…" />}
 
-      {activeQuery.isLoading && <LoadingSpinner message="Loading catalog…" />}
-
-      {activeQuery.isError && (
+      {statsQuery.isError && (
         <ErrorAlert
           message={
-            (activeQuery.error as { response?: { data?: { detail?: string } } })
-              ?.response?.data?.detail || 'Failed to load catalog data'
+            (statsQuery.error as { response?: { data?: { detail?: string } } })
+              ?.response?.data?.detail || 'Failed to load statistics'
           }
         />
       )}
 
-      {tab === 'studies' && studiesQuery.data && (
-        <DataTable
-          headers={['ID', 'Name', 'Published', 'Authors']}
-          rows={studiesQuery.data.map((s) => [
-            String(s.id),
-            s.name,
-            s.publication_date ?? '—',
-            s.authors ?? '—',
-          ])}
-        />
-      )}
-
-      {tab === 'datasets' && datasetsQuery.data && (
-        <DataTable
-          headers={['ID', 'Study', 'Name', 'Standardizable']}
-          rows={datasetsQuery.data.map((d) => [
-            String(d.id),
-            d.study_name ?? '—',
-            d.name,
-            d.standardizable ? 'yes' : 'no',
-          ])}
-        />
-      )}
-
-      {tab === 'datasheets' && datasheetsQuery.data && (
-        <DataTable
-          headers={['ID', 'Study', 'Dataset', 'Cell line', 'PE system', 'Samples']}
-          rows={datasheetsQuery.data.map((d) => [
-            String(d.id),
-            d.study_name ?? '—',
-            d.dataset_name ?? '—',
-            d.cell_line,
-            d.pe_system,
-            String(d.num_samples),
-          ])}
-        />
-      )}
-
-      {tab === 'statistics' && statsQuery.data && (
+      {statsQuery.data && (
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <StatCard label="Total entries" value={statsQuery.data.total_entries} />
@@ -163,6 +80,98 @@ export default function CatalogPage() {
           <StatisticsCharts stats={statsQuery.data} />
         </div>
       )}
+
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="flex flex-wrap gap-2">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                  tab === t.id
+                    ? 'bg-primary-600 text-header'
+                    : 'bg-surface text-ink-muted border border-line hover:bg-canvas'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {(tab === 'datasets' || tab === 'datasheets') && (
+            <div>
+              <label className="block text-sm font-medium text-ink-muted mb-1">
+                Study filter (optional)
+              </label>
+              <select
+                value={studyFilter}
+                onChange={(e) => setStudyFilter(e.target.value)}
+                disabled={catalogOptionsLoading}
+                className="w-full max-w-xs px-3 py-2 border border-line-strong rounded-lg text-sm bg-surface disabled:bg-surface-raised"
+              >
+                <option value="">All studies</option>
+                {studyOptions.map((study) => (
+                  <option key={study} value={study}>
+                    {study}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {tableQuery.isLoading && <LoadingSpinner message="Loading catalog…" />}
+
+        {tableQuery.isError && (
+          <ErrorAlert
+            message={
+              (tableQuery.error as { response?: { data?: { detail?: string } } })
+                ?.response?.data?.detail || 'Failed to load catalog data'
+            }
+          />
+        )}
+
+        {tab === 'studies' && studiesQuery.data && (
+          <DataTable
+            headers={['ID', 'Name', 'Published', 'Authors']}
+            rows={studiesQuery.data.map((s) => [
+              String(s.id),
+              s.name,
+              s.publication_date ?? '—',
+              s.authors ?? '—',
+            ])}
+          />
+        )}
+
+        {tab === 'datasets' && datasetsQuery.data && (
+          <DataTable
+            headers={['ID', 'Study', 'Name', 'Standardizable']}
+            rows={datasetsQuery.data.map((d) => [
+              String(d.id),
+              d.study_name ?? '—',
+              d.name,
+              d.standardizable ? 'yes' : 'no',
+            ])}
+          />
+        )}
+
+        {tab === 'datasheets' && datasheetsQuery.data && (
+          <DataTable
+            headers={['ID', 'Study', 'Dataset', 'Cell line', 'PE system', 'Harvest (h)', 'Samples']}
+            rows={datasheetsQuery.data.map((d) => [
+              String(d.id),
+              d.study_name ?? '—',
+              d.dataset_name ?? '—',
+              d.cell_line,
+              d.pe_system,
+              d.harvest_time_hours != null ? String(d.harvest_time_hours) : '—',
+              String(d.num_samples),
+            ])}
+          />
+        )}
+      </div>
     </div>
   )
 }

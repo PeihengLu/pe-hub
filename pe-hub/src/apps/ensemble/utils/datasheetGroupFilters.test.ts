@@ -90,6 +90,7 @@ describe('batch request builders', () => {
       filterRows: FILTER_ROWS,
       group: GROUP,
     })
+    expect(ensemble.kind).toBe('join')
     const evaluate = buildBenchmarkRequestForGroup({
       modelName: 'deepprime',
       device: 'cpu',
@@ -141,6 +142,25 @@ describe('batch request builders', () => {
       expect(request.dataset).toEqual(['deepprime-clinvar', 'lib-mmr'])
       expect(request.design_ruleset).toEqual(['optiprime'])
     }
+  })
+
+  it('forces a deep ensemble onto the member mean', () => {
+    const ensemble = buildEnsembleRequestForGroup({
+      ensembleName: 'demo',
+      kind: 'deep',
+      combine: 'median',
+      combineOptions: {},
+      members: [
+        { model_name: 'deepprime', weights: 'w1' },
+        { model_name: 'deepprime', weights: 'w2' },
+      ],
+      device: 'cpu',
+      split: DEFAULT_TRAIN_SPLIT,
+      filterRows: FILTER_ROWS,
+      group: GROUP,
+    })
+    expect(ensemble.kind).toBe('deep')
+    expect(ensemble.combine).toBe('mean')
   })
 
   it('includes design_ruleset in the batch job label', () => {

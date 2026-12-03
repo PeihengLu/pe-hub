@@ -34,6 +34,11 @@ import {
 } from '@apps/ensemble/utils/benchmarkResultsTable'
 import { downloadJson } from '@apps/database/utils/downloadCsv'
 import type { BenchmarkJobStatusResponse } from '@apps/ensemble/services/api'
+import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
+import {
+  evaluationRequestToPeen,
+  formatPeenCommands,
+} from '@apps/ensemble/utils/peenCommand'
 
 export default function BenchmarkPage() {
   const [modelName, setModelName] = useState('deepprime')
@@ -375,6 +380,61 @@ export default function BenchmarkPage() {
     })
   }
 
+  const buildCliCommands = async (): Promise<string> => {
+    if (canUseAutoTrainingBenchmark) {
+      return evaluationRequestToPeen(
+        buildAutoTrainingBenchmarkRequest({
+          modelName,
+          device,
+          weights: weightId,
+        })
+      )
+    }
+
+    const split = buildBenchmarkSplitParams({
+      strategy: splitStrategy,
+      trainPct,
+      valPct,
+      testPct,
+      cvFolds,
+      useOriginalFold,
+      originalFoldTestValue,
+      randomState: splitRandomState,
+      batchTraining: batchBenchmark,
+    })
+
+    if (batchBenchmark) {
+      const groups = await resolveBatchGroups(filterRows)
+      if (groups.length === 0) {
+        throw new Error('No datasheets matched your filters')
+      }
+      return formatPeenCommands(
+        groups.map((group) =>
+          evaluationRequestToPeen(
+            buildBenchmarkRequestForGroup({
+              modelName,
+              device,
+              weights: weightId,
+              split,
+              filterRows,
+              group,
+            })
+          )
+        )
+      )
+    }
+
+    return evaluationRequestToPeen(
+      buildBenchmarkRequestForGroup({
+        modelName,
+        device,
+        weights: weightId,
+        split,
+        filterRows,
+      })
+    )
+  }
+
   if (modelsLoading) {
     return <LoadingSpinner message="Loading models..." />
   }
@@ -396,8 +456,8 @@ export default function BenchmarkPage() {
     <div className="space-y-6">
       <Card title="Model Benchmark">
         <p className="text-ink-muted">
-          Evaluate a model on held-out PE Database test splits. Select catalog filters, pick a weight
-          set, and queue benchmark jobs on the shared device queue.
+          Evaluate one registered weight set on a held-out PE Database split. For a matrix of
+          models and datasheets under one protocol, use Experiments.
         </p>
       </Card>
 
@@ -448,7 +508,7 @@ export default function BenchmarkPage() {
 
             <div>
               <label className="block text-sm font-medium text-ink-muted mb-2">
-                Weight set <span className="text-red-400">*</span>
+                Weight set <span className="text-red-600">*</span>
               </label>
               <SelectMenu
                 value={weightId}
@@ -468,7 +528,7 @@ export default function BenchmarkPage() {
                 }))}
               />
               {!weightsFetching && !hasRegisteredWeights && (
-                <p className="mt-1 text-xs text-amber-200/90">
+                <p className="mt-1 text-xs text-amber-800">
                   No checkpoints found for {modelName}. Weights must be registered under{' '}
                   <code className="text-xs">services/pe-ensemble/weights/{modelName}/</code>.
                 </p>
@@ -500,25 +560,38 @@ export default function BenchmarkPage() {
               />
             </div>
 
-            <button
-              onClick={handleBenchmark}
-              disabled={benchmarkMutation.isLoading || !canSubmit}
-              className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-surface-raised disabled:text-ink-faint text-canvas font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
-            >
-              <Play className="w-4 h-4" />
-              {benchmarkMutation.isLoading
-                ? queueProgress?.phase === 'discovering'
-                  ? 'Finding datasheets…'
-                  : queueProgress && queueProgress.total > 0
-                    ? `Queueing ${queueProgress.current}/${queueProgress.total}…`
-                    : 'Queueing…'
-                : batchBenchmark
-                  ? 'Start batch benchmark'
-                  : 'Start benchmark'}
-            </button>
+            <div className="space-y-2">
+              <button
+                onClick={handleBenchmark}
+                disabled={benchmarkMutation.isLoading || !canSubmit}
+                className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-surface-raised disabled:text-ink-faint text-header font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
+              >
+                <Play className="w-4 h-4" />
+                {benchmarkMutation.isLoading
+                  ? queueProgress?.phase === 'discovering'
+                    ? 'Finding datasheets…'
+                    : queueProgress && queueProgress.total > 0
+                      ? `Queueing ${queueProgress.current}/${queueProgress.total}…`
+                      : 'Queueing…'
+                  : batchBenchmark
+                    ? 'Start batch benchmark'
+                    : 'Start benchmark'}
+              </button>
+              <CopyCliButton
+                disabled={!canSubmit}
+                getText={async () => {
+                  try {
+                    return await buildCliCommands()
+                  } catch (err) {
+                    setError((err as Error)?.message || 'Failed to build CLI command')
+                    return ''
+                  }
+                }}
+              />
+            </div>
 
             {benchmarkMutation.isSuccess && benchmarkMutation.data.batch_count > 1 && (
-              <p className="text-sm text-emerald-300">
+              <p className="text-sm text-emerald-700">
                 Queued {benchmarkMutation.data.batch_count} benchmark jobs.
               </p>
             )}
@@ -609,7 +682,7 @@ export default function BenchmarkPage() {
                 </p>
               )}
               {jobStatus?.status === 'skipped' && (
-                <p className="text-amber-200/90">
+                <p className="text-amber-800">
                   <span className="font-medium">Skipped:</span>{' '}
                   {jobStatus.result?.skip_reason ?? jobStatus.error ?? 'No evaluable test data.'}
                 </p>
@@ -627,7 +700,7 @@ export default function BenchmarkPage() {
                 </div>
               )}
               {jobStatus?.error && jobStatus.status !== 'skipped' && (
-                <p className="text-red-400">
+                <p className="text-red-600">
                   <span className="font-medium">Error:</span> {jobStatus.error}
                 </p>
               )}

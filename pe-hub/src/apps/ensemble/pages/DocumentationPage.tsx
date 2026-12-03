@@ -7,7 +7,7 @@ export default function DocumentationPage() {
   return (
     <div className="space-y-6">
       <Card title="PE Ensemble API">
-        <div className="prose prose-sm max-w-none text-slate-700">
+        <div className="prose prose-sm max-w-none text-ink-muted">
           <p>
             FastAPI service for training and evaluating prime editing efficiency
             models. Interactive OpenAPI docs:{' '}
@@ -43,8 +43,16 @@ export default function DocumentationPage() {
             page). Rows with <code>split=test</code> are used for evaluation.
           </p>
 
+          <h3>Experiments</h3>
+          <p>
+            The Experiments page designs a model × datasheet matrix: holdout 70/15/15, several
+            split seeds, and an Optuna search per seed. Each run lists the cell line, PE system,
+            fixed training settings, and searched ranges. Recorded results can be selected and
+            plotted as Pearson and Spearman heatmaps.
+          </p>
+
           <h3>Evaluate</h3>
-          <pre className="bg-slate-100 p-4 rounded overflow-x-auto text-xs">
+          <pre className="bg-surface-raised p-4 rounded overflow-x-auto text-xs">
             <code>{`POST /evaluate
 {
   "model_name": "deepprime",
@@ -69,7 +77,7 @@ export default function DocumentationPage() {
             harmonic mean, min, and max. List options with{' '}
             <code>GET /ensemble/methods</code>.
           </p>
-          <pre className="bg-slate-100 p-4 rounded overflow-x-auto text-xs">
+          <pre className="bg-surface-raised p-4 rounded overflow-x-auto text-xs">
             <code>{`POST /ensemble
 {
   "ensemble_name": "library2_blend",
@@ -93,11 +101,25 @@ export default function DocumentationPage() {
             <code>mps</code>, <code>cpu</code>) to target a specific accelerator.
           </p>
 
+          <h3>CLI export</h3>
+          <p>
+            Train, Benchmark, and Ensemble pages can copy equivalent{' '}
+            <code>peen</code> commands for the current form. The Pipeline page is
+            a graphical canvas: Model, Data, Tune (optional hparams into Train),
+            Train / Fine-tune (fold-labeled weight outs under CV), Ensemble, and
+            Evaluate. Wires are typed; export builds a <code>peen</code> shell
+            script that chains <code>weights_id</code> values. Join ensembles may
+            mix architectures; deep ensembles require one architecture.
+          </p>
+
           <h3>Weights and devices</h3>
           <ul>
             <li>
-              <code>GET /models/&#123;name&#125;/weights</code> — list registered
-              checkpoints under <code>services/pe-ensemble/weights/</code>
+              <code>GET /weights</code> — list registered checkpoints.
+              <code>DELETE /models/&#123;name&#125;/weights/&#123;id&#125;</code> removes one
+              trained set. <code>POST /weights/delete</code> removes several at once
+              from a list of model and id pairs. Vendor and plugin weights are
+              shipped with the repository and cannot be deleted here.
             </li>
             <li>
               <code>GET /devices</code> — available compute devices
@@ -107,7 +129,7 @@ export default function DocumentationPage() {
             </li>
           </ul>
 
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-ink-faint">
             See <code>services/pe-ensemble/README.md</code> and{' '}
             <code>services/pe-ensemble/jobs/README.md</code> in the repository for
             CLI and cluster usage.
@@ -119,8 +141,8 @@ export default function DocumentationPage() {
         <div className="flex items-start gap-4">
           <BookOpen className="w-6 h-6 text-primary-600 flex-shrink-0 mt-1" />
           <div>
-            <h3 className="font-semibold text-slate-900">Repository docs</h3>
-            <p className="text-slate-600 mt-1 text-sm">
+            <h3 className="font-semibold text-ink">Repository docs</h3>
+            <p className="text-ink-muted mt-1 text-sm">
               Root <code>README.md</code> covers the full stack. PE Database
               catalog and export APIs are documented at{' '}
               <code>services/pe-db/README.md</code>.

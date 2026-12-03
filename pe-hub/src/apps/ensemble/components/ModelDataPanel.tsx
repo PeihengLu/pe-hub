@@ -186,7 +186,7 @@ export default function ModelDataPanel({
         />
       )}
       {incompleteRows.length > 0 && (
-        <p className="mt-3 text-sm text-amber-200/90">{copy.incompleteHint}</p>
+        <p className="mt-3 text-sm text-amber-800">{copy.incompleteHint}</p>
       )}
 
       <div className="mt-8">
@@ -289,13 +289,13 @@ export default function ModelDataPanel({
           </div>
 
           {(previewData ?? previewMutation.data)!.skipped.length > 0 && (
-            <div className="mt-4 rounded-lg border border-amber-700/50 bg-amber-950/40 p-4">
-              <p className="text-sm font-medium text-amber-100">
+            <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
+              <p className="text-sm font-medium text-amber-900">
                 {((previewData ?? previewMutation.data)?.total_records ?? 0) === 0
                   ? 'No records loaded — all matching datasheets were skipped'
                   : `${(previewData ?? previewMutation.data)!.skipped.length} datasheet(s) skipped`}
               </p>
-              <p className="mt-1 text-xs text-amber-200">
+              <p className="mt-1 text-xs text-amber-800">
                 {(previewData ?? previewMutation.data)!.skipped.some((row) =>
                   row.reason.includes('original_fold')
                 )
@@ -329,9 +329,9 @@ function SkippedDatasheetsTable({
     <div className="mt-3 overflow-x-auto">
       <table className="min-w-full text-xs">
         <thead>
-          <tr className="border-b border-amber-700/50">
+          <tr className="border-b border-amber-300">
             {['Study', 'Dataset', 'Cell line', 'PE system', 'Reason'].map((header) => (
-              <th key={header} className="px-2 py-1 text-left font-semibold text-amber-100">
+              <th key={header} className="px-2 py-1 text-left font-semibold text-amber-900">
                 {header}
               </th>
             ))}

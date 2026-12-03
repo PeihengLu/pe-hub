@@ -188,7 +188,7 @@ function renderActivePieShape(props: PieSectorDataItem) {
         startAngle={startAngle}
         endAngle={endAngle}
         fill={fill}
-        stroke="#271416"
+        stroke="#f5efe4"
         strokeWidth={2}
         style={{ filter: 'brightness(1.08)', cursor: 'pointer' }}
       />
@@ -276,7 +276,7 @@ function CategoryPieChart({
                     <Cell
                       key={entry.name}
                       fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]}
-                      stroke="#271416"
+                      stroke="#f5efe4"
                       strokeWidth={1}
                       fillOpacity={isDimmed ? 0.45 : 1}
                       style={{ cursor: 'pointer', outline: 'none' }}
@@ -332,26 +332,26 @@ function EditLengthBarChart({
         <div className="h-80">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#4d3338" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d4c4b0" vertical={false} />
               <XAxis
                 dataKey="edit_length"
-                tick={{ fill: '#8f8175', fontSize: 12 }}
+                tick={{ fill: '#8a756c', fontSize: 12 }}
                 label={{
                   value: 'Edit length',
                   position: 'insideBottom',
                   offset: -2,
-                  fill: '#8f8175',
+                  fill: '#8a756c',
                   fontSize: 12,
                 }}
               />
               <YAxis
-                tick={{ fill: '#8f8175', fontSize: 12 }}
+                tick={{ fill: '#8a756c', fontSize: 12 }}
                 tickFormatter={(value: number) => formatCount(value)}
                 label={{
                   value: 'Count',
                   angle: -90,
                   position: 'insideLeft',
-                  fill: '#8f8175',
+                  fill: '#8a756c',
                   fontSize: 12,
                 }}
               />
@@ -360,9 +360,9 @@ function EditLengthBarChart({
                 labelFormatter={(label) => `Edit length ${label}`}
                 contentStyle={{
                   borderRadius: 8,
-                  borderColor: '#4d3338',
-                  backgroundColor: '#271416',
-                  color: '#f3ebe0',
+                  borderColor: '#d4c4b0',
+                  backgroundColor: '#fffaf2',
+                  color: '#2a1a1c',
                   fontSize: 13,
                 }}
               />

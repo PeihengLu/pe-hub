@@ -7,9 +7,14 @@ import ErrorAlert from '@components/ErrorAlert'
 import SelectMenu from '@components/SelectMenu'
 import EnsembleMembersPanel, {
   createDefaultMember,
+  deepEnsembleIssue,
   type EnsembleMemberRow,
 } from '@apps/ensemble/components/EnsembleMembersPanel'
-import api, { type DesignResponse, type DesignResultRow } from '@apps/ensemble/services/api'
+import api, {
+  type DesignResponse,
+  type DesignResultRow,
+  type EnsembleKind,
+} from '@apps/ensemble/services/api'
 import {
   COMBINE_METHOD_OPTIONS,
   type CombineMethod,
@@ -50,6 +55,7 @@ export default function DesignPage() {
     createDefaultMember('deepprime'),
     createDefaultMember('pridict2'),
   ])
+  const [ensembleKind, setEnsembleKind] = useState<EnsembleKind>('join')
   const [combine, setCombine] = useState<CombineMethod>('mean')
   const [combineOptions, setCombineOptions] = useState<Record<string, unknown>>({
     trim_count: 1,
@@ -118,11 +124,12 @@ export default function DesignPage() {
               members: members.map((member) => ({
                 model_name: member.modelName,
                 weights: member.weightId,
-                ...(combine === 'weighted_mean'
+                ...(ensembleKind === 'join' && combine === 'weighted_mean'
                   ? { member_weight: Number(member.memberWeight) || 0 }
                   : {}),
               })),
-              combine,
+              ensemble_kind: ensembleKind,
+              combine: ensembleKind === 'deep' ? 'mean' : combine,
               combine_options:
                 combine === 'trimmed_mean'
                   ? { trim_count: Number(combineOptions.trim_count ?? 1) }
@@ -161,6 +168,13 @@ export default function DesignPage() {
         setError('Select weights for every ensemble member')
         return
       }
+      if (ensembleKind === 'deep') {
+        const issue = deepEnsembleIssue(members)
+        if (issue) {
+          setError(issue)
+          return
+        }
+      }
     }
     setError(null)
     designMutation.mutate()
@@ -174,11 +188,12 @@ export default function DesignPage() {
   return (
     <div className="space-y-6">
       <Card title="pegRNA Design">
-        <p className="text-slate-600">
+        <p className="text-ink-muted">
           Annotate the intended edit with{' '}
-          <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-sm">(pre/after)</code>
-          on the target strand, choose a design policy and model weights (or an ensemble), then
-          rank SpCas9 pegRNAs that pass the policy.
+          <code className="mx-1 rounded bg-surface-raised px-1.5 py-0.5 text-sm">(pre/after)</code>
+          on the target strand, choose a design policy and model weights, then rank SpCas9
+          pegRNAs that pass the policy. An ensemble can join several models, or a deep ensemble
+          can score one model&apos;s weight sets and report how much they disagree.
         </p>
       </Card>
 
@@ -186,7 +201,7 @@ export default function DesignPage() {
         <Card className="lg:col-span-1" title="Design input">
           <div className="space-y-4">
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label className="mb-2 block text-sm font-medium text-ink-muted">
                 Target sequence
               </label>
               <textarea
@@ -194,17 +209,17 @@ export default function DesignPage() {
                 onChange={(event) => setSequence(event.target.value)}
                 rows={8}
                 spellCheck={false}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full rounded-lg border border-line-strong px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
                 placeholder="…NGG…(A/G)…"
               />
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-xs text-ink-faint">
                 Substitution <code>(A/G)</code>, insertion <code>(/GGG)</code>, deletion{' '}
                 <code>(AAA/)</code>. Forward-strand SpCas9 NGG only.
               </p>
             </div>
 
             <div>
-              <p className="mb-2 text-sm font-medium text-slate-700">Design policy</p>
+              <p className="mb-2 text-sm font-medium text-ink-muted">Design policy</p>
               <div className="space-y-2">
                 {POLICY_CHOICES.map((item) => (
                   <label
@@ -212,7 +227,7 @@ export default function DesignPage() {
                     className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${
                       designPolicy === item.value
                         ? 'border-primary-500 bg-primary-50 ring-1 ring-primary-500'
-                        : 'border-slate-200 hover:border-slate-300'
+                        : 'border-line hover:border-line-strong'
                     }`}
                   >
                     <input
@@ -223,8 +238,8 @@ export default function DesignPage() {
                       className="mt-1"
                     />
                     <span>
-                      <span className="block font-medium text-slate-900">{item.label}</span>
-                      <span className="mt-1 block text-xs text-slate-500">{item.description}</span>
+                      <span className="block font-medium text-ink">{item.label}</span>
+                      <span className="mt-1 block text-xs text-ink-faint">{item.description}</span>
                     </span>
                   </label>
                 ))}
@@ -232,7 +247,7 @@ export default function DesignPage() {
             </div>
 
             <div>
-              <p className="mb-2 text-sm font-medium text-slate-700">Scoring mode</p>
+              <p className="mb-2 text-sm font-medium text-ink-muted">Scoring mode</p>
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
@@ -246,8 +261,8 @@ export default function DesignPage() {
                     onClick={() => setMode(item.id)}
                     className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                       mode === item.id
-                        ? 'border-primary-500 bg-primary-50 text-primary-800'
-                        : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'border-primary-500 bg-primary-50 text-primary-500'
+                        : 'border-line text-ink-muted hover:bg-canvas'
                     }`}
                   >
                     {item.label}
@@ -259,7 +274,7 @@ export default function DesignPage() {
             {mode === 'single' && (
               <>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">Model</label>
+                  <label className="mb-2 block text-sm font-medium text-ink-muted">Model</label>
                   <SelectMenu
                     value={modelName}
                     onChange={(value) => {
@@ -274,7 +289,7 @@ export default function DesignPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-2 block text-sm font-medium text-slate-700">Weights</label>
+                  <label className="mb-2 block text-sm font-medium text-ink-muted">Weights</label>
                   <SelectMenu
                     value={weightId}
                     onChange={setWeightId}
@@ -290,7 +305,7 @@ export default function DesignPage() {
             )}
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">Device</label>
+              <label className="mb-2 block text-sm font-medium text-ink-muted">Device</label>
               <SelectMenu
                 value={device}
                 onChange={setDevice}
@@ -306,7 +321,7 @@ export default function DesignPage() {
             </div>
 
             <div>
-              <label className="mb-2 block text-sm font-medium text-slate-700">
+              <label className="mb-2 block text-sm font-medium text-ink-muted">
                 Top designs to return
               </label>
               <input
@@ -314,7 +329,7 @@ export default function DesignPage() {
                 min={1}
                 value={topK}
                 onChange={(event) => setTopK(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="w-full rounded-lg border border-line-strong px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
 
@@ -322,7 +337,7 @@ export default function DesignPage() {
               type="button"
               onClick={handleDesign}
               disabled={designMutation.isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-semibold text-white transition hover:bg-primary-700 disabled:bg-slate-400"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 font-semibold text-ink transition hover:bg-primary-700 disabled:bg-surface-raised disabled:text-ink-faint"
             >
               <Play className="h-4 w-4" />
               {designMutation.isLoading ? 'Designing…' : 'Design & rank'}
@@ -341,6 +356,8 @@ export default function DesignPage() {
               failedModelNames={failedModelNames}
               members={members}
               onMembersChange={setMembers}
+              kind={ensembleKind}
+              onKindChange={setEnsembleKind}
               combine={combine}
               onCombineChange={setCombine}
               combineOptions={combineOptions}
@@ -354,26 +371,29 @@ export default function DesignPage() {
               <LoadingSpinner message="Enumerating and scoring pegRNAs…" />
             ) : result ? (
               <div className="space-y-4">
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                <div className="rounded-lg border border-line bg-canvas px-4 py-3 text-sm text-ink-muted">
                   <p>
                     Policy <span className="font-medium">{result.design_policy}</span> ·{' '}
                     {result.n_qualified} qualified of {result.n_candidates} candidates · showing{' '}
                     {result.designs.length}
                   </p>
-                  {result.message && <p className="mt-1 text-slate-500">{result.message}</p>}
+                  {result.message && <p className="mt-1 text-ink-faint">{result.message}</p>}
                 </div>
 
                 {result.designs.length === 0 ? (
-                  <p className="py-8 text-center text-slate-500">
+                  <p className="py-8 text-center text-ink-faint">
                     No qualified designs for this sequence and policy.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="min-w-full divide-y divide-slate-200 text-sm">
-                      <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <table className="min-w-full divide-y divide-line text-sm">
+                      <thead className="bg-canvas text-left text-xs font-semibold uppercase tracking-wide text-ink-faint">
                         <tr>
                           <th className="px-3 py-2">Rank</th>
                           <th className="px-3 py-2">Score</th>
+                          {result.ensemble_kind === 'deep' && (
+                            <th className="px-3 py-2">Uncertainty</th>
+                          )}
                           <th className="px-3 py-2">PBS</th>
                           <th className="px-3 py-2">RTT</th>
                           <th className="px-3 py-2">Homology</th>
@@ -382,13 +402,18 @@ export default function DesignPage() {
                           <th className="px-3 py-2">Edit</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 bg-white">
+                      <tbody className="divide-y divide-line bg-surface">
                         {result.designs.map((row) => (
                           <tr key={`${row.rank}-${row.spacer}-${row.pbs_len}-${row.rtt_len}`}>
-                            <td className="px-3 py-2 font-medium text-slate-900">{row.rank}</td>
-                            <td className="px-3 py-2 font-mono text-slate-900">
+                            <td className="px-3 py-2 font-medium text-ink">{row.rank}</td>
+                            <td className="px-3 py-2 font-mono text-ink">
                               {formatScore(row.score)}
                             </td>
+                            {result.ensemble_kind === 'deep' && (
+                              <td className="px-3 py-2 font-mono text-ink-muted">
+                                {row.uncertainty == null ? '—' : `±${formatScore(row.uncertainty)}`}
+                              </td>
+                            )}
                             <td className="px-3 py-2">{row.pbs_len ?? '—'}</td>
                             <td className="px-3 py-2">{row.rtt_len ?? '—'}</td>
                             <td className="px-3 py-2">{row.homology_len ?? '—'}</td>
@@ -403,7 +428,7 @@ export default function DesignPage() {
                 )}
               </div>
             ) : (
-              <div className="py-12 text-center text-slate-500">
+              <div className="py-12 text-center text-ink-faint">
                 Submit a design to see ranked pegRNAs here.
               </div>
             )}

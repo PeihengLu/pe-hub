@@ -9,9 +9,16 @@ import ComputeJobList from '@apps/ensemble/components/ComputeJobList'
 import ModelDataPanel from '@apps/ensemble/components/ModelDataPanel'
 import EnsembleMembersPanel, {
   createDefaultMember,
+  deepEnsembleIssue,
   type EnsembleMemberRow,
 } from '@apps/ensemble/components/EnsembleMembersPanel'
-import api, { type EnsembleMemberInput, type EnsembleJobStatusResponse, type EnsembleMemberMetrics } from '@apps/ensemble/services/api'
+import api, {
+  type EnsembleKind,
+  type EnsembleMemberInput,
+  type EnsembleJobStatusResponse,
+  type EnsembleMemberMetrics,
+  type EnsembleUncertaintySummary,
+} from '@apps/ensemble/services/api'
 import { DEFAULT_EVAL_SPLIT } from '@apps/ensemble/config/splitParams'
 import {
   COMBINE_METHOD_OPTIONS,
@@ -29,6 +36,11 @@ import {
   TERMINAL_JOB_STATUSES,
 } from '@apps/ensemble/utils/jobStatus'
 import { useMemberWeightSets } from '@apps/ensemble/hooks/useMemberWeightSets'
+import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
+import {
+  ensembleRequestToPeen,
+  formatPeenCommands,
+} from '@apps/ensemble/utils/peenCommand'
 
 function membersToPayload(members: EnsembleMemberRow[], combine: CombineMethod): EnsembleMemberInput[] {
   return members.map((member) => ({
@@ -38,6 +50,23 @@ function membersToPayload(members: EnsembleMemberRow[], combine: CombineMethod):
       ? { member_weight: Number(member.memberWeight) || 0 }
       : {}),
   }))
+}
+
+const UNCERTAINTY_LABELS: Record<keyof EnsembleUncertaintySummary, string> = {
+  statistic: 'Statistic',
+  mean_std: 'Mean SD',
+  median_std: 'Median SD',
+  abs_error_spearman: 'Error vs SD',
+  coverage_1std: 'Within 1 SD',
+  coverage_2std: 'Within 2 SD',
+}
+
+function formatUncertaintyValue(key: string, value: number | string | null): string {
+  if (value == null || value === '') return '—'
+  if (typeof value !== 'number') return String(value)
+  if (key.startsWith('coverage_')) return `${(value * 100).toFixed(1)}%`
+  if (key === 'statistic') return String(value)
+  return value.toFixed(4)
 }
 
 function buildCombineOptions(
@@ -55,6 +84,7 @@ export default function EnsemblePage() {
     createDefaultMember('deepprime'),
     createDefaultMember('pridict2'),
   ])
+  const [kind, setKind] = useState<EnsembleKind>('join')
   const [combine, setCombine] = useState<CombineMethod>('mean')
   const [combineOptions, setCombineOptions] = useState<Record<string, unknown>>({ trim_count: 1 })
   const [device, setDevice] = useState('auto')
@@ -216,6 +246,7 @@ export default function EnsemblePage() {
         const response = await api.runEnsemble(
           buildEnsembleRequestForGroup({
             ensembleName: 'ensemble',
+            kind,
             combine,
             combineOptions: resolvedCombineOptions,
             members: memberPayload,
@@ -235,6 +266,7 @@ export default function EnsemblePage() {
     const response = await api.runEnsemble(
       buildEnsembleRequestForGroup({
         ensembleName: 'ensemble',
+        kind,
         combine,
         combineOptions: resolvedCombineOptions,
         members: memberPayload,
@@ -246,6 +278,59 @@ export default function EnsemblePage() {
     return { job_id: response.data.job_id, batch_count: 1 }
   })
 
+  const buildCliCommands = async (): Promise<string> => {
+    const split = buildEnsembleSplitParams({
+      strategy: splitStrategy,
+      trainPct,
+      valPct,
+      testPct,
+      cvFolds,
+      useOriginalFold,
+      originalFoldTestValue,
+      randomState: splitRandomState,
+      batchTraining: batchEnsemble,
+    })
+    const memberPayload = membersToPayload(members, combine)
+    const resolvedCombineOptions = buildCombineOptions(combine, combineOptions)
+
+    if (batchEnsemble) {
+      const groups = await resolveBatchGroups(filterRows)
+      if (groups.length === 0) {
+        throw new Error('No datasheets matched your filters')
+      }
+      return formatPeenCommands(
+        groups.map((group) =>
+          ensembleRequestToPeen(
+            buildEnsembleRequestForGroup({
+              ensembleName: 'ensemble',
+              kind,
+              combine,
+              combineOptions: resolvedCombineOptions,
+              members: memberPayload,
+              device,
+              split,
+              filterRows,
+              group,
+            })
+          )
+        )
+      )
+    }
+
+    return ensembleRequestToPeen(
+      buildEnsembleRequestForGroup({
+        ensembleName: 'ensemble',
+        kind,
+        combine,
+        combineOptions: resolvedCombineOptions,
+        members: memberPayload,
+        device,
+        split,
+        filterRows,
+      })
+    )
+  }
+
   const handleRunEnsemble = () => {
     if (!membersReady) {
       setError('Select a weight set for every ensemble member')
@@ -255,7 +340,14 @@ export default function EnsemblePage() {
       setError('Complete all filter rows and add at least two members before running')
       return
     }
-    if (combine === 'trimmed_mean' && members.length < 3) {
+    if (kind === 'deep') {
+      const issue = deepEnsembleIssue(members)
+      if (issue) {
+        setError(issue)
+        return
+      }
+    }
+    if (kind === 'join' && combine === 'trimmed_mean' && members.length < 3) {
       setError('Trimmed mean requires at least three ensemble members')
       return
     }
@@ -296,14 +388,15 @@ export default function EnsemblePage() {
 
   const metrics = jobStatus?.result?.metrics as Record<string, number> | undefined
   const memberMetrics = jobStatus?.result?.member_metrics ?? []
+  const uncertainty = jobStatus?.result?.uncertainty
 
   return (
     <div className="space-y-6">
       <Card title="Model Ensemble">
-        <p className="text-slate-600">
-          Combine predictions from multiple models on the same PE Database test split. Choose a
-          fusion method (mean, rank mean, geometric mean, and more), queue jobs on the shared
-          device scheduler, and compare per-member metrics against the ensemble.
+        <p className="text-ink-muted">
+          Score a PE Database test split with several models. Join their predictions, or build a
+          deep ensemble from independently trained weight sets of one model and read the
+          uncertainty from how much those runs disagree.
         </p>
       </Card>
 
@@ -343,6 +436,8 @@ export default function EnsemblePage() {
             failedModelNames={failedModelNames}
             members={members}
             onMembersChange={setMembers}
+            kind={kind}
+            onKindChange={setKind}
             combine={combine}
             onCombineChange={setCombine}
             combineOptions={combineOptions}
@@ -353,7 +448,7 @@ export default function EnsemblePage() {
           <Card title="Run configuration">
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Device</label>
+                <label className="block text-sm font-medium text-ink-muted mb-2">Device</label>
                 <SelectMenu
                   value={device}
                   onChange={setDevice}
@@ -371,25 +466,38 @@ export default function EnsemblePage() {
                 />
               </div>
 
-              <button
-                onClick={handleRunEnsemble}
-                disabled={ensembleMutation.isLoading || !canSubmit}
-                className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-slate-400 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
-              >
-                <Play className="w-4 h-4" />
-                {ensembleMutation.isLoading
-                  ? queueProgress?.phase === 'discovering'
-                    ? 'Finding datasheets…'
-                    : queueProgress && queueProgress.total > 0
-                      ? `Queueing ${queueProgress.current}/${queueProgress.total}…`
-                      : 'Queueing…'
-                  : batchEnsemble
-                    ? 'Start batch ensemble'
-                    : 'Start ensemble'}
-              </button>
+              <div className="space-y-2">
+                <button
+                  onClick={handleRunEnsemble}
+                  disabled={ensembleMutation.isLoading || !canSubmit}
+                  className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-surface-raised disabled:text-ink-faint text-header font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
+                >
+                  <Play className="w-4 h-4" />
+                  {ensembleMutation.isLoading
+                    ? queueProgress?.phase === 'discovering'
+                      ? 'Finding datasheets…'
+                      : queueProgress && queueProgress.total > 0
+                        ? `Queueing ${queueProgress.current}/${queueProgress.total}…`
+                        : 'Queueing…'
+                    : batchEnsemble
+                      ? 'Start batch ensemble'
+                      : 'Start ensemble'}
+                </button>
+                <CopyCliButton
+                  disabled={!canSubmit}
+                  getText={async () => {
+                    try {
+                      return await buildCliCommands()
+                    } catch (err) {
+                      setError((err as Error)?.message || 'Failed to build CLI command')
+                      return ''
+                    }
+                  }}
+                />
+              </div>
 
               {ensembleMutation.isSuccess && ensembleMutation.data.batch_count > 1 && (
-                <p className="text-sm text-green-700">
+                <p className="text-sm text-emerald-700">
                   Queued {ensembleMutation.data.batch_count} ensemble jobs.
                 </p>
               )}
@@ -414,7 +522,7 @@ export default function EnsemblePage() {
           }}
           onKillError={(message) => setError(message)}
           getJobTitle={(job) =>
-            `${job.ensemble_name ?? 'ensemble'} · ${job.combine ?? 'mean'} (${job.member_count ?? 0} members)`
+            `${job.ensemble_name ?? 'ensemble'} · ${job.kind === 'deep' ? 'deep' : job.combine ?? 'mean'} (${job.member_count ?? 0} members)`
           }
           killJob={(jobId) => api.deleteEnsembleJob(jobId)}
           emptyMessage="No ensemble jobs yet."
@@ -422,16 +530,16 @@ export default function EnsemblePage() {
 
         <Card title="Device occupancy">
           {!deviceStatus?.devices.length ? (
-            <p className="text-slate-500 py-4 text-center text-sm">No devices reported.</p>
+            <p className="text-ink-faint py-4 text-center text-sm">No devices reported.</p>
           ) : (
             <ul className="space-y-2 text-sm">
               {deviceStatus.devices.map((item) => (
                 <li
                   key={item.device_id}
-                  className="flex justify-between gap-2 border border-slate-200 rounded-lg px-3 py-2"
+                  className="flex justify-between gap-2 border border-line rounded-lg px-3 py-2"
                 >
                   <span className="font-mono">{item.device_id}</span>
-                  <span className="text-slate-600 text-right">
+                  <span className="text-ink-muted text-right">
                     {item.running_job_id
                       ? `${item.running_job_kind ?? 'job'} ${item.running_job_id.slice(0, 8)}…`
                       : 'idle'}
@@ -446,16 +554,22 @@ export default function EnsemblePage() {
 
       <Card title="Ensemble results">
         {!selectedJobId ? (
-          <p className="text-slate-500 py-8 text-center">Select a job to view metrics and logs.</p>
+          <p className="text-ink-faint py-8 text-center">Select a job to view metrics and logs.</p>
         ) : (
           <div className="space-y-4">
-            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm space-y-1">
+            <div className="bg-canvas border border-line rounded-lg p-4 text-sm space-y-1">
               <p><span className="font-medium">Job ID:</span> {selectedJobId}</p>
               <p>
                 <span className="font-medium">Status:</span>{' '}
                 {statusLabel(jobStatus?.status ?? 'loading...', jobStatus?.queue_position)}
               </p>
-              {jobStatus?.combine && (
+              {jobStatus?.kind && (
+                <p>
+                  <span className="font-medium">Type:</span>{' '}
+                  {jobStatus.kind === 'deep' ? 'Deep ensemble' : 'Join predictions'}
+                </p>
+              )}
+              {jobStatus?.combine && jobStatus.kind !== 'deep' && (
                 <p>
                   <span className="font-medium">Combine:</span> {jobStatus.combine}
                 </p>
@@ -471,21 +585,21 @@ export default function EnsemblePage() {
                 </p>
               )}
               {jobStatus?.status === 'skipped' && (
-                <p className="text-amber-700">
+                <p className="text-amber-800">
                   <span className="font-medium">Skipped:</span>{' '}
                   {jobStatus.result?.skip_reason ?? jobStatus.error ?? 'No evaluable test data.'}
                 </p>
               )}
               {metrics && (
                 <div className="pt-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint mb-2">
                     Combined metrics
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {Object.entries(metrics).map(([key, value]) => (
-                      <div key={key} className="rounded border border-slate-200 bg-white px-3 py-2">
-                        <p className="text-xs text-slate-500">{key}</p>
-                        <p className="font-semibold text-slate-900">
+                      <div key={key} className="rounded border border-line bg-surface px-3 py-2">
+                        <p className="text-xs text-ink-faint">{key}</p>
+                        <p className="font-semibold text-ink">
                           {typeof value === 'number' ? value.toFixed(4) : String(value)}
                         </p>
                       </div>
@@ -493,21 +607,44 @@ export default function EnsemblePage() {
                   </div>
                 </div>
               )}
+              {uncertainty && (
+                <div className="pt-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint mb-2">
+                    Uncertainty
+                  </p>
+                  <p className="mb-2 text-xs text-ink-faint">
+                    Standard deviation across deep-ensemble members. Coverage is the share of test
+                    rows whose absolute error falls inside that many standard deviations.
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {(Object.keys(UNCERTAINTY_LABELS) as Array<keyof EnsembleUncertaintySummary>)
+                      .filter((key) => key !== 'statistic')
+                      .map((key) => (
+                        <div key={key} className="rounded border border-line bg-surface px-3 py-2">
+                          <p className="text-xs text-ink-faint">{UNCERTAINTY_LABELS[key]}</p>
+                          <p className="font-semibold text-ink">
+                            {formatUncertaintyValue(key, uncertainty[key])}
+                          </p>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
               {memberMetrics.length > 0 && (
                 <div className="pt-3 space-y-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
                     Per-member metrics
                   </p>
                   {memberMetrics.map((member: EnsembleMemberMetrics) => (
                     <div
                       key={`${member.model_name}-${member.weights}`}
-                      className="rounded border border-slate-200 bg-white px-3 py-2"
+                      className="rounded border border-line bg-surface px-3 py-2"
                     >
-                      <p className="font-medium text-slate-900">
+                      <p className="font-medium text-ink">
                         {member.model_name} · {member.weights}
                       </p>
                       {member.metrics && (
-                        <p className="text-xs text-slate-600 mt-1">
+                        <p className="text-xs text-ink-muted mt-1">
                           Pearson {member.metrics.pearson?.toFixed(4) ?? '—'} · Spearman{' '}
                           {member.metrics.spearman?.toFixed(4) ?? '—'}
                         </p>
@@ -524,10 +661,10 @@ export default function EnsemblePage() {
             </div>
 
             <div>
-              <h3 className="font-semibold text-slate-900 mb-2">Execution log</h3>
+              <h3 className="font-semibold text-ink mb-2">Execution log</h3>
               <pre
                 ref={logRef}
-                className="bg-slate-900 text-slate-100 p-4 rounded-lg h-64 overflow-y-auto text-xs font-mono whitespace-pre-wrap"
+                className="bg-canvas text-ink p-4 rounded-lg h-64 overflow-y-auto text-xs font-mono whitespace-pre-wrap"
               >
                 {logText ||
                   (jobStatus?.status === 'queued' ||

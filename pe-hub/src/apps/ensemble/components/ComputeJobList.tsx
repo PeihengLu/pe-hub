@@ -230,7 +230,7 @@ export default function ComputeJobList({
                     type="button"
                     onClick={requestKillSelected}
                     disabled={isKilling}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-800/50 bg-red-950/40 px-3 py-1.5 text-sm font-medium text-red-300 hover:bg-red-950/50 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
                   >
                     <Trash2 className="w-4 h-4" />
                     Delete selected ({selectedCount})
@@ -286,7 +286,7 @@ export default function ComputeJobList({
                         event.stopPropagation()
                         requestKillJob(job)
                       }}
-                      className="px-3 text-ink-faint hover:text-red-400 hover:bg-red-950/40 disabled:opacity-50"
+                      className="px-3 text-ink-faint hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

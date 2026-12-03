@@ -228,6 +228,16 @@ export interface EnsembleMemberInput {
 
 export type DesignPolicy = 'optiprime' | 'anzalone'
 export type DesignMode = 'single' | 'ensemble'
+export type EnsembleKind = 'join' | 'deep'
+
+export interface EnsembleUncertaintySummary {
+  statistic: string
+  mean_std: number | null
+  median_std: number | null
+  abs_error_spearman: number | null
+  coverage_1std: number | null
+  coverage_2std: number | null
+}
 
 export interface DesignRequest {
   sequence: string
@@ -236,6 +246,7 @@ export interface DesignRequest {
   model_name?: string
   weights?: string
   members?: EnsembleMemberInput[]
+  ensemble_kind?: EnsembleKind
   combine?: CombineMethod
   combine_options?: Record<string, unknown>
   device?: string
@@ -265,6 +276,7 @@ export interface DesignResultRow {
   wt_sequence: string
   mut_sequence: string
   member_scores?: Record<string, number>
+  uncertainty?: number | null
 }
 
 export interface DesignResponse {
@@ -274,6 +286,7 @@ export interface DesignResponse {
   n_candidates: number
   n_qualified: number
   n_returned?: number
+  ensemble_kind?: EnsembleKind
   designs: DesignResultRow[]
   device: string
   timestamp: string
@@ -282,6 +295,7 @@ export interface DesignResponse {
 
 export interface EnsembleRequest extends CatalogFilterParams {
   ensemble_name: string
+  kind?: EnsembleKind
   combine: CombineMethod
   combine_options?: Record<string, unknown>
   members: EnsembleMemberInput[]
@@ -309,6 +323,7 @@ export interface EnsembleJobStatusResponse {
   job_id: string
   status: EnsembleJobStatus
   ensemble_name: string
+  kind?: EnsembleKind
   combine: CombineMethod
   member_count: number
   created_at: string
@@ -320,8 +335,10 @@ export interface EnsembleJobStatusResponse {
   error?: string | null
   result?: {
     ensemble_name?: string
+    kind?: EnsembleKind
     combine?: CombineMethod
     device?: string
+    uncertainty?: EnsembleUncertaintySummary
     n_samples?: number
     skipped?: boolean
     skip_reason?: string
@@ -413,6 +430,7 @@ export interface PluginSummary {
   status: PluginStatus
   version: string
   display_name: string
+  distribution?: string
   updated_at?: string | null
   validation_passed?: boolean | null
   validated_at?: string | null
@@ -428,6 +446,7 @@ export interface PluginsListResponse {
 export interface PluginDetail {
   name: string
   status: PluginStatus
+  distribution?: string
   updated_at?: string | null
   file_hashes?: Record<string, string>
   manifest: Record<string, unknown>
@@ -477,6 +496,16 @@ export interface PluginActivateResponse {
   status: PluginStatus
   ensemble_loaded: string[]
   pe_db_reload: Record<string, unknown>
+}
+
+export interface PluginPromoteResponse {
+  name: string
+  distribution: string
+  directory: string
+  already_vendor: boolean
+  message: string
+  ensemble_loaded?: string[]
+  pe_db_reload?: Record<string, unknown>
 }
 
 export interface PluginDeleteResponse {
@@ -549,6 +578,23 @@ export const api = {
   listBenchmarkDevices: () => apiClient.get<ComputeDevicesResponse>('/evaluate/devices'),
   listModelWeights: (modelName: string) =>
     apiClient.get<ModelWeightsResponse>(`/models/${modelName}/weights`),
+
+  listWeights: (model?: string) =>
+    apiClient.get<{ weights: WeightSet[]; count: number }>('/weights', {
+      params: model ? { model } : undefined,
+    }),
+
+  deleteWeight: (modelName: string, weightId: string) =>
+    apiClient.delete<{ model: string; id: string; deleted: boolean }>(
+      `/models/${encodeURIComponent(modelName)}/weights/${encodeURIComponent(weightId)}`
+    ),
+
+  deleteWeights: (weights: { model: string; id: string }[]) =>
+    apiClient.post<{
+      deleted: { model: string; id: string; deleted: boolean }[]
+      refused: { model: string; id: string; error: string }[]
+      deleted_count: number
+    }>('/weights/delete', { weights }),
   getModel: (name: string) => apiClient.get(`/models/${name}`),
   predict: (request: PredictionRequest): Promise<{ data: PredictionResponse }> =>
     apiClient.post('/predict', request),
@@ -642,6 +688,8 @@ export const api = {
     ),
   activatePlugin: (name: string) =>
     apiClient.post<PluginActivateResponse>(`/models/plugins/${encodeURIComponent(name)}/activate`),
+  promotePlugin: (name: string) =>
+    apiClient.post<PluginPromoteResponse>(`/models/plugins/${encodeURIComponent(name)}/promote`),
   deletePlugin: (name: string) =>
     apiClient.delete<PluginDeleteResponse>(`/models/plugins/${encodeURIComponent(name)}`),
 }

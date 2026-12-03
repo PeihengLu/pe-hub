@@ -148,7 +148,7 @@ export default function ExportPage() {
           />
         )}
         {incompleteRows.length > 0 && (
-          <p className="mt-3 text-sm text-amber-200/90">
+          <p className="mt-3 text-sm text-amber-800">
             Each added attribute needs at least one value before export.
           </p>
         )}
@@ -344,7 +344,7 @@ export default function ExportPage() {
           type="button"
           onClick={handleExport}
           disabled={!canExport || exportMutation.isLoading}
-          className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-canvas hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-surface-raised disabled:text-ink-faint"
+          className="rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-header hover:bg-primary-700 disabled:cursor-not-allowed disabled:bg-surface-raised disabled:text-ink-faint"
         >
           {exportMutation.isLoading ? 'Exporting…' : 'Run export'}
         </button>

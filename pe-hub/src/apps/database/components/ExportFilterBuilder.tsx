@@ -118,7 +118,7 @@ export default function ExportFilterBuilder({
                         title={stale ? 'No longer matches your other filters' : undefined}
                         className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm ${
                           stale
-                            ? 'bg-amber-950/50 text-amber-100 ring-1 ring-amber-300'
+                            ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-400'
                             : 'bg-primary-100 text-primary-500'
                         }`}
                       >
@@ -145,7 +145,7 @@ export default function ExportFilterBuilder({
                     </p>
                   )}
                   {catalogLimited && optionList.length === 0 && (
-                    <p className="text-xs text-amber-200/90">
+                    <p className="text-xs text-amber-800">
                       No catalog values match your other filters. Relax or remove conflicting
                       attributes.
                     </p>

@@ -15,9 +15,9 @@ import {
 } from '@apps/ensemble/utils/jobStatus'
 
 const inputClass =
-  'w-full rounded-md border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-500'
+  'w-full rounded-md border border-line-strong px-3 py-2 text-sm disabled:bg-surface-raised disabled:text-ink-faint'
 
-const fieldLabelClass = 'text-sm font-medium text-slate-700'
+const fieldLabelClass = 'text-sm font-medium text-ink-muted'
 
 function FieldLabel({ children, hint }: { children: string; hint: string }) {
   return (
@@ -30,13 +30,13 @@ function FieldLabel({ children, hint }: { children: string; hint: string }) {
 function statusBadgeClass(status: string): string {
   switch (status) {
     case 'active':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      return 'bg-emerald-100 text-emerald-800 border-emerald-300'
     case 'rejected':
-      return 'bg-red-100 text-red-800 border-red-200'
+      return 'bg-red-100 text-red-800 border-red-300'
     case 'pending':
-      return 'bg-amber-100 text-amber-900 border-amber-200'
+      return 'bg-amber-100 text-amber-900 border-amber-300'
     default:
-      return 'bg-slate-100 text-slate-700 border-slate-200'
+      return 'bg-surface-raised text-ink-muted border-line'
   }
 }
 
@@ -52,6 +52,7 @@ function extractErrorMessage(error: unknown): string {
 export default function AddModelPage() {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [selectedName, setSelectedName] = useState<string | null>(null)
   const [validationJobId, setValidationJobId] = useState<string | null>(null)
   const [logText, setLogText] = useState('')
@@ -201,6 +202,20 @@ export default function AddModelPage() {
     }
   )
 
+  const promoteMutation = useMutation(
+    (pluginName: string) => api.promotePlugin(pluginName),
+    {
+      onSuccess: (response) => {
+        setError(null)
+        setNotice(response.data.message)
+        void refetchPlugins()
+        void refetchPluginDetail()
+        void queryClient.invalidateQueries('models')
+      },
+      onError: (err) => setError(extractErrorMessage(err)),
+    }
+  )
+
   const deleteMutation = useMutation((pluginName: string) => api.deletePlugin(pluginName), {
     onSuccess: (_, pluginName) => {
       setError(null)
@@ -239,8 +254,8 @@ export default function AddModelPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-slate-900">Add New Model</h2>
-        <p className="text-sm text-slate-600 mt-1">
+        <h2 className="text-2xl font-bold text-ink">Add New Model</h2>
+        <p className="text-sm text-ink-muted mt-1">
           Upload a plugin zip, run validation, and activate it for Train and Benchmark.
         </p>
       </div>
@@ -248,6 +263,11 @@ export default function AddModelPage() {
       <AddModelInstructions />
 
       {error && <ErrorAlert message={error} onDismiss={() => setError(null)} />}
+      {notice && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          {notice}
+        </div>
+      )}
 
       <Card title="Installed plugins">
         {pluginsLoading ? (
@@ -256,7 +276,7 @@ export default function AddModelPage() {
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-slate-500">
+                <tr className="border-b border-line text-left text-ink-faint">
                   <th className="py-2 pr-4">Name</th>
                   <th className="py-2 pr-4">Display</th>
                   <th className="py-2 pr-4">Status</th>
@@ -269,11 +289,11 @@ export default function AddModelPage() {
                   <tr
                     key={plugin.name}
                     className={clsx(
-                      'border-b border-slate-100 hover:bg-slate-50',
+                      'border-b border-line hover:bg-canvas',
                       selectedName === plugin.name && 'bg-primary-50'
                     )}
                   >
-                    <td className="py-3 pr-4 font-mono text-slate-800">{plugin.name}</td>
+                    <td className="py-3 pr-4 font-mono text-ink">{plugin.name}</td>
                     <td className="py-3 pr-4">{plugin.display_name}</td>
                     <td className="py-3 pr-4">
                       <span
@@ -284,6 +304,11 @@ export default function AddModelPage() {
                       >
                         {plugin.status}
                       </span>
+                      {plugin.distribution === 'vendor' && (
+                        <span className="ml-2 inline-flex rounded-full border border-line-strong bg-surface-raised px-2 py-0.5 text-xs font-medium text-ink-muted">
+                          vendor
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 pr-4">
                       {plugin.validation_passed == null
@@ -306,7 +331,7 @@ export default function AddModelPage() {
                         </button>
                         <button
                           type="button"
-                          className="text-slate-700 hover:underline disabled:opacity-50"
+                          className="text-ink-muted hover:underline disabled:opacity-50"
                           disabled={validateMutation.isLoading}
                           onClick={() => validateMutation.mutate(plugin.name)}
                         >
@@ -326,8 +351,30 @@ export default function AddModelPage() {
                         </button>
                         <button
                           type="button"
+                          className="text-ink-muted hover:underline disabled:opacity-50"
+                          disabled={
+                            promoteMutation.isLoading ||
+                            plugin.status !== 'active' ||
+                            plugin.distribution === 'vendor'
+                          }
+                          title={
+                            plugin.distribution === 'vendor'
+                              ? 'Already a vendor model under vendor/plugins/'
+                              : 'Move this plugin to vendor/plugins/'
+                          }
+                          onClick={() => {
+                            const confirmed = window.confirm(
+                              `Move ${plugin.name} to vendor/plugins/${plugin.name}? plugins/ stays the local workspace. Commit that directory in a pull request to ship it.`
+                            )
+                            if (confirmed) promoteMutation.mutate(plugin.name)
+                          }}
+                        >
+                          Make vendor
+                        </button>
+                        <button
+                          type="button"
                           className="text-red-700 hover:underline disabled:opacity-50"
-                          disabled={deleteMutation.isLoading}
+                          disabled={deleteMutation.isLoading || plugin.distribution === 'vendor'}
                           onClick={() => deleteMutation.mutate(plugin.name)}
                         >
                           Delete
@@ -338,7 +385,7 @@ export default function AddModelPage() {
                 ))}
                 {!plugins?.length && (
                   <tr>
-                    <td colSpan={5} className="py-6 text-center text-slate-500">
+                    <td colSpan={5} className="py-6 text-center text-ink-faint">
                       No plugins yet. Upload one below.
                     </td>
                   </tr>
@@ -361,11 +408,16 @@ export default function AddModelPage() {
               >
                 {pluginDetail.status}
               </span>
+              {pluginDetail.distribution === 'vendor' && (
+                <span className="inline-flex rounded-full border border-line-strong bg-surface-raised px-2 py-0.5 text-xs font-medium text-ink-muted">
+                  vendor
+                </span>
+              )}
               {validationRunning && (
-                <span className="text-sm text-amber-700">Validation in progress…</span>
+                <span className="text-sm text-amber-800">Validation in progress…</span>
               )}
               {validationJob?.status && (
-                <span className="text-sm text-slate-600">
+                <span className="text-sm text-ink-muted">
                   Job {validationJobId}: {validationJob.status}
                 </span>
               )}
@@ -373,7 +425,7 @@ export default function AddModelPage() {
 
             {validationReport && (
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 mb-2">Validation report</h3>
+                <h3 className="text-sm font-semibold text-ink mb-2">Validation report</h3>
                 <ul className="space-y-1">
                   {validationReport.checks.map((check: PluginValidationCheck) => (
                     <li
@@ -382,7 +434,7 @@ export default function AddModelPage() {
                         'flex items-start gap-2 rounded-md border px-3 py-2 text-sm',
                         check.passed
                           ? 'border-emerald-200 bg-emerald-50'
-                          : 'border-red-200 bg-red-50'
+                          : 'border-red-300 bg-red-50'
                       )}
                     >
                       {check.passed ? (
@@ -392,7 +444,7 @@ export default function AddModelPage() {
                       )}
                       <div>
                         <span className="font-medium">{check.id}</span>
-                        <span className="text-slate-600"> — {check.detail}</span>
+                        <span className="text-ink-muted"> — {check.detail}</span>
                       </div>
                     </li>
                   ))}
@@ -402,10 +454,10 @@ export default function AddModelPage() {
 
             {(logText || validationRunning) && (
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 mb-2">Validation log</h3>
+                <h3 className="text-sm font-semibold text-ink mb-2">Validation log</h3>
                 <pre
                   ref={logRef}
-                  className="max-h-64 overflow-auto rounded-md bg-slate-900 text-slate-100 p-3 text-xs font-mono"
+                  className="max-h-64 overflow-auto rounded-md bg-canvas text-ink p-3 text-xs font-mono"
                 >
                   {logText || 'Waiting for log output…'}
                 </pre>
@@ -415,7 +467,7 @@ export default function AddModelPage() {
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                className="rounded-md bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-900 disabled:opacity-50"
+                className="rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-header hover:bg-primary-700 disabled:opacity-50"
                 disabled={validateMutation.isLoading || Boolean(validationRunning)}
                 onClick={() => validateMutation.mutate(selectedName)}
               >
@@ -428,6 +480,23 @@ export default function AddModelPage() {
                 onClick={() => activateMutation.mutate(selectedName)}
               >
                 Activate plugin
+              </button>
+              <button
+                type="button"
+                className="rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-canvas disabled:opacity-50"
+                disabled={
+                  promoteMutation.isLoading ||
+                  pluginDetail.status !== 'active' ||
+                  pluginDetail.distribution === 'vendor'
+                }
+                onClick={() => {
+                  const confirmed = window.confirm(
+                    `Move ${selectedName} to vendor/plugins/${selectedName}? plugins/ stays the local workspace. Commit that directory in a pull request to ship it.`
+                  )
+                  if (confirmed) promoteMutation.mutate(selectedName)
+                }}
+              >
+                Make vendor
               </button>
             </div>
           </div>
@@ -446,15 +515,15 @@ export default function AddModelPage() {
               onChange={(e) => setBundleZip(e.target.files?.[0] ?? null)}
             />
           </label>
-          <p className="text-xs text-slate-500">
-            Zip must contain <code className="bg-slate-100 px-1 rounded">manifest.yaml</code>,{' '}
-            <code className="bg-slate-100 px-1 rounded">convert.py</code>,{' '}
-            <code className="bg-slate-100 px-1 rounded">wrapper.py</code>, and optional{' '}
-            <code className="bg-slate-100 px-1 rounded">weights/&lt;id&gt;/</code>. Name comes from{' '}
-            <code className="bg-slate-100 px-1 rounded">manifest.name</code>.
+          <p className="text-xs text-ink-faint">
+            Zip must contain <code className="bg-surface-raised px-1 rounded">manifest.yaml</code>,{' '}
+            <code className="bg-surface-raised px-1 rounded">convert.py</code>,{' '}
+            <code className="bg-surface-raised px-1 rounded">wrapper.py</code>, and optional{' '}
+            <code className="bg-surface-raised px-1 rounded">weights/&lt;id&gt;/</code>. Name comes from{' '}
+            <code className="bg-surface-raised px-1 rounded">manifest.name</code>.
           </p>
 
-          <label className="flex items-center gap-2 text-sm text-slate-700">
+          <label className="flex items-center gap-2 text-sm text-ink-muted">
             <input
               type="checkbox"
               checked={replaceExisting}
@@ -467,7 +536,7 @@ export default function AddModelPage() {
 
           <button
             type="button"
-            className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-ink hover:bg-primary-700 disabled:opacity-50"
             disabled={uploadMutation.isLoading || !bundleZip}
             onClick={handleUpload}
           >

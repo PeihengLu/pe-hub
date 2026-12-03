@@ -55,7 +55,7 @@ export default function KillJobConfirmDialog({
       <button
         type="button"
         aria-label="Close dialog"
-        className="absolute inset-0 bg-canvas/70"
+        className="absolute inset-0 bg-header/50"
         onClick={onCancel}
       />
       <div

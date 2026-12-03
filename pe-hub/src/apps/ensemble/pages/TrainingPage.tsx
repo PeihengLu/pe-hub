@@ -5,7 +5,7 @@ import Card from '@components/Card'
 import LoadingSpinner from '@components/LoadingSpinner'
 import ErrorAlert from '@components/ErrorAlert'
 import SelectMenu from '@components/SelectMenu'
-import api from '@apps/ensemble/services/api'
+import api, { type TrainingJobStatusResponse } from '@apps/ensemble/services/api'
 import ComputeJobList from '@apps/ensemble/components/ComputeJobList'
 import ModelDataPanel from '@apps/ensemble/components/ModelDataPanel'
 import TrainingHyperparametersPanel, {
@@ -30,6 +30,8 @@ import {
   jobStatusRefetchInterval,
   TERMINAL_JOB_STATUSES,
 } from '@apps/ensemble/utils/jobStatus'
+import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
+import { formatPeenCommands, trainingRequestToPeen } from '@apps/ensemble/utils/peenCommand'
 
 export default function TrainingPage() {
   const [modelName, setModelName] = useState('deepprime')
@@ -99,7 +101,7 @@ export default function TrainingPage() {
       refetchIntervalInBackground: true,
     }
   )
-  const jobStatus = jobStatusResponse?.data
+  const jobStatus = jobStatusResponse?.data as TrainingJobStatusResponse | undefined
 
   useEffect(() => {
     if (!jobStatus?.status || !TERMINAL_JOB_STATUSES.has(jobStatus.status)) return
@@ -246,6 +248,60 @@ export default function TrainingPage() {
     })
   }
 
+  const buildCliCommands = async (): Promise<string> => {
+    const hyperparameterPayload = buildHyperparametersPayload(modelName, hyperparameters)
+    const split = buildTrainingSplitParams({
+      strategy: splitStrategy,
+      trainPct,
+      valPct,
+      testPct,
+      cvFolds,
+      useOriginalFold,
+      originalFoldTestValue,
+      randomState: splitRandomState,
+      batchTraining,
+    })
+    const modelKwargsForDeepprime = (cellLine?: string, peSystem?: string) =>
+      modelName === 'deepprime' && cellLine && peSystem
+        ? { cell_type: cellLine, pe_system: peSystem }
+        : undefined
+
+    if (batchTraining) {
+      const groups = await resolveBatchGroups(filterRows)
+      if (groups.length === 0) {
+        throw new Error('No datasheets matched your filters')
+      }
+      return formatPeenCommands(
+        groups.map((group) =>
+          trainingRequestToPeen(
+            buildTrainingRequestForGroup({
+              modelName,
+              device,
+              hyperparameters: hyperparameterPayload,
+              modelKwargs: modelKwargsForDeepprime(group.cell_line, group.pe_system),
+              split,
+              filterRows,
+              group,
+            })
+          )
+        )
+      )
+    }
+
+    const cellLine = singleValueFromFilters(filterRows, 'cell_line')
+    const peSystem = singleValueFromFilters(filterRows, 'pe_system')
+    return trainingRequestToPeen(
+      buildTrainingRequestForGroup({
+        modelName,
+        device,
+        hyperparameters: hyperparameterPayload,
+        modelKwargs: modelKwargsForDeepprime(cellLine, peSystem),
+        split,
+        filterRows,
+      })
+    )
+  }
+
   if (modelsLoading) return <LoadingSpinner message="Loading models..." />
 
   if (modelsError) {
@@ -344,25 +400,38 @@ export default function TrainingPage() {
               />
             </div>
 
-            <button
-              onClick={handleTrain}
-              disabled={trainMutation.isLoading || !canSubmit}
-              className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-surface-raised disabled:text-ink-faint text-canvas font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
-            >
-              <Play className="w-4 h-4" />
-              {trainMutation.isLoading
-                ? queueProgress?.phase === 'discovering'
-                  ? 'Finding datasheets…'
-                  : queueProgress && queueProgress.total > 0
-                    ? `Queueing ${queueProgress.current}/${queueProgress.total}…`
-                    : 'Queueing…'
-                : batchTraining
-                  ? 'Start batch training'
-                  : 'Start training'}
-            </button>
+            <div className="space-y-2">
+              <button
+                onClick={handleTrain}
+                disabled={trainMutation.isLoading || !canSubmit}
+                className="w-full bg-primary-600 hover:bg-primary-700 disabled:bg-surface-raised disabled:text-ink-faint text-header font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
+              >
+                <Play className="w-4 h-4" />
+                {trainMutation.isLoading
+                  ? queueProgress?.phase === 'discovering'
+                    ? 'Finding datasheets…'
+                    : queueProgress && queueProgress.total > 0
+                      ? `Queueing ${queueProgress.current}/${queueProgress.total}…`
+                      : 'Queueing…'
+                  : batchTraining
+                    ? 'Start batch training'
+                    : 'Start training'}
+              </button>
+              <CopyCliButton
+                disabled={!canSubmit}
+                getText={async () => {
+                  try {
+                    return await buildCliCommands()
+                  } catch (err) {
+                    setError((err as Error)?.message || 'Failed to build CLI command')
+                    return ''
+                  }
+                }}
+              />
+            </div>
 
             {trainMutation.isSuccess && trainMutation.data.batch_count > 1 && (
-              <p className="text-sm text-emerald-300">
+              <p className="text-sm text-emerald-700">
                 Queued {trainMutation.data.batch_count} training jobs. Select any job below to
                 monitor progress.
               </p>
@@ -440,7 +509,7 @@ export default function TrainingPage() {
                 <p><span className="font-medium">Weights:</span> {jobStatus.weights_label ?? jobStatus.weights_id}</p>
               )}
               {jobStatus?.error && (
-                <p className="text-red-400"><span className="font-medium">Error:</span> {jobStatus.error}</p>
+                <p className="text-red-600"><span className="font-medium">Error:</span> {jobStatus.error}</p>
               )}
             </div>
 
