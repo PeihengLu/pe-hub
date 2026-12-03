@@ -1,6 +1,6 @@
 # PE Hub Desktop Application (Tauri v2)
 
-PE Hub can be packaged as a native desktop application for **macOS** (Apple Silicon & Intel `.dmg`) and **Windows** (x64 NSIS `.exe`) using Tauri v2 and GitHub Actions CI.
+PE Hub can be packaged as a native desktop application for **macOS** (Apple Silicon & Intel `.dmg`), **Windows** (x64 NSIS `.exe`), and **Linux** (x64 `.AppImage`, `.deb`, `.rpm`) using Tauri v2 and GitHub Actions CI.
 
 ## Architecture (Option A: Managed Python Environment)
 
@@ -16,6 +16,7 @@ All mutable state lives in the user's OS app-data folder:
 | :--- | :--- |
 | macOS | `~/Library/Application Support/pe-hub` |
 | Windows | `%LOCALAPPDATA%\pe-hub` |
+| Linux | `~/.local/share/pe-hub` |
 
 Inside that directory:
 
