@@ -1,10 +1,9 @@
 import Card from '@components/Card'
 import { BookOpen, ExternalLink } from 'lucide-react'
-import { ENSEMBLE_API_URL } from '@config/services'
-
-const docsUrl = `${ENSEMBLE_API_URL.replace(/\/$/, '')}/docs`
+import { serviceDocsUrl } from '@config/services'
 
 export default function DocumentationPage() {
+  const docsUrl = serviceDocsUrl('pe-ensemble')
   return (
     <div className="space-y-6">
       <Card title="PE Ensemble API">

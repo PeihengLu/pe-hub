@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { PE_DB_URL } from '@config/services'
+import { serviceBaseUrl } from '@config/services'
 import type {
   ExportFormat,
   FilterAttributeKey,
@@ -7,13 +7,17 @@ import type {
 } from '@apps/database/config/exportAttributes'
 
 const apiClient = axios.create({
-  baseURL: PE_DB_URL,
   headers: {
     'Content-Type': 'application/json',
   },
   paramsSerializer: {
     indexes: null,
   },
+})
+
+apiClient.interceptors.request.use((config) => {
+  config.baseURL = serviceBaseUrl('pe-db')
+  return config
 })
 
 export interface Study {
@@ -43,6 +47,7 @@ export interface Datasheet {
   pe_system: string
   scaffold_id: number
   num_samples: number
+  harvest_time_hours?: number | null
   study_name?: string
   dataset_name?: string
 }

@@ -27,6 +27,19 @@ export const ENSEMBLE_API_URL =
   import.meta.env.VITE_ENSEMBLE_API_URL?.trim() ??
   'http://localhost:8001'
 
+let runtimeUrls: Partial<Record<ServiceId, string>> = {}
+
+/** Override backend URLs at runtime (used by the Tauri desktop shell). */
+export function setRuntimeServiceUrls(urls: {
+  peDbUrl?: string
+  ensembleApiUrl?: string
+}): void {
+  runtimeUrls = {
+    ...(urls.peDbUrl ? { 'pe-db': urls.peDbUrl } : {}),
+    ...(urls.ensembleApiUrl ? { 'pe-ensemble': urls.ensembleApiUrl } : {}),
+  }
+}
+
 export const SERVICES: Record<ServiceId, ServiceDefinition> = {
   'pe-db': {
     id: 'pe-db',
@@ -58,7 +71,7 @@ export const SERVICES: Record<ServiceId, ServiceDefinition> = {
 }
 
 export function serviceBaseUrl(id: ServiceId): string {
-  return id === 'pe-db' ? PE_DB_URL : ENSEMBLE_API_URL
+  return runtimeUrls[id] ?? (id === 'pe-db' ? PE_DB_URL : ENSEMBLE_API_URL)
 }
 
 export function serviceHealthUrl(id: ServiceId): string {

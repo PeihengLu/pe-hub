@@ -1,15 +1,19 @@
 import axios from 'axios'
-import { ENSEMBLE_API_URL } from '@config/services'
+import { serviceBaseUrl } from '@config/services'
 import type { CatalogFilterParams, SplitExportParams } from '@apps/database/config/exportAttributes'
 
 const apiClient = axios.create({
-  baseURL: ENSEMBLE_API_URL,
   headers: {
     'Content-Type': 'application/json',
   },
   paramsSerializer: {
     indexes: null,
   },
+})
+
+apiClient.interceptors.request.use((config) => {
+  config.baseURL = serviceBaseUrl('pe-ensemble')
+  return config
 })
 
 export interface Model {

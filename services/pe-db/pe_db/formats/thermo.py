@@ -10,7 +10,14 @@ _viennarna = None
 def _get_viennarna():
     global _viennarna
     if _viennarna is None:
-        import RNA
+        try:
+            import RNA
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "ViennaRNA (Python module 'RNA') is not installed in this environment. "
+                "RNA MFE thermodynamic feature conversion requires ViennaRNA "
+                "(available via conda/bioconda on macOS/Linux; optional on Windows)."
+            ) from exc
 
         _viennarna = RNA
     return _viennarna

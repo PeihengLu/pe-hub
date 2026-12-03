@@ -1,0 +1,63 @@
+name: Desktop CI Check
+
+on:
+  pull_request:
+    paths:
+      - 'pe-hub/**'
+      - 'scripts/desktop/**'
+      - '.github/workflows/desktop-ci.yml'
+      - '.github/workflows/release-desktop.yml'
+  workflow_dispatch:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        working-directory: pe-hub
+        run: npm install
+      - name: Run frontend unit tests
+        working-directory: pe-hub
+        run: npm test
+      - name: Build Vite bundle
+        working-directory: pe-hub
+        run: npx vite build
+
+  rust-check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-14
+            target: aarch64-apple-darwin
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: pe-hub/src-tauri -> target
+      - name: Stage stub frontend & sidecar placeholder for cargo check
+        shell: bash
+        run: |
+          mkdir -p pe-hub/dist pe-hub/src-tauri/binaries pe-hub/src-tauri/resources/python-bundle
+          echo '<!doctype html><html><body>stub</body></html>' > pe-hub/dist/index.html
+          if [[ "${{ matrix.target }}" == *windows* ]]; then
+            touch "pe-hub/src-tauri/binaries/micromamba-${{ matrix.target }}.exe"
+          else
+            touch "pe-hub/src-tauri/binaries/micromamba-${{ matrix.target }}"
+          fi
+      - name: Cargo check
+        working-directory: pe-hub/src-tauri
+        run: cargo check --target ${{ matrix.target }}

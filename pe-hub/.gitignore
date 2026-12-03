@@ -25,3 +25,10 @@ dist-ssr
 
 package-lock.json
 yarn.lock
+
+# Tauri desktop build artifacts & CI-staged sidecars/resources
+src-tauri/target
+src-tauri/binaries/*
+!src-tauri/binaries/.gitkeep
+src-tauri/resources/python-bundle
+src-tauri/gen/schemas
