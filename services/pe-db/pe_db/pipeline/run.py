@@ -47,7 +47,11 @@ def _missing_exported_datasets(study_name: str) -> list[str]:
             continue
         candidates = {record.name, _normalize_name(record.name)}
         if not any(
-            (study_dir / candidate).is_dir() and any((study_dir / candidate).glob("*.csv"))
+            (study_dir / candidate).is_dir()
+            and (
+                any((study_dir / candidate).glob("*.csv"))
+                or any((study_dir / candidate).glob("*.parquet"))
+            )
             for candidate in candidates
         ):
             missing.append(record.name)

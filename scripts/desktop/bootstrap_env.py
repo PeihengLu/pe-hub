@@ -178,6 +178,9 @@ def main(argv: list[str] | None = None) -> int:
     pe_ensemble = bundle_dir / "services" / "pe-ensemble"
 
     _log("Installing pe-common, pe-db, and pe-ensemble ...")
+    # Upgrade scipy to 1.17.x explicitly: conda-forge lightgbm<=3.3.5 can pull in
+    # scipy 1.15.x, whose macOS PROPACK wheel fails dyld on Darwin 27+.
+    _run([str(python_exe), "-m", "pip", "install", "--upgrade", *constraint_args, "scipy>=1.17,<1.18"], env=pip_env)
     _run([str(python_exe), "-m", "pip", "install", *constraint_args, str(pe_common)], env=pip_env)
     _run([str(python_exe), "-m", "pip", "install", *constraint_args, str(pe_db)], env=pip_env)
     _run(
