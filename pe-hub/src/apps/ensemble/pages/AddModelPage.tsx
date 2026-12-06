@@ -49,7 +49,11 @@ function extractErrorMessage(error: unknown): string {
   return 'Request failed'
 }
 
-export default function AddModelPage() {
+interface AddModelPageProps {
+  hideHeader?: boolean
+}
+
+export default function AddModelPage({ hideHeader = false }: AddModelPageProps) {
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -253,12 +257,14 @@ export default function AddModelPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-ink">Add New Model</h2>
-        <p className="text-sm text-ink-muted mt-1">
-          Upload a plugin zip, run validation, and activate it for Train and Benchmark.
-        </p>
-      </div>
+      {!hideHeader && (
+        <div>
+          <h2 className="text-2xl font-bold text-ink">Add New Model</h2>
+          <p className="text-sm text-ink-muted mt-1">
+            Upload a plugin zip, run validation, and activate it for Train and Benchmark.
+          </p>
+        </div>
+      )}
 
       <AddModelInstructions />
 

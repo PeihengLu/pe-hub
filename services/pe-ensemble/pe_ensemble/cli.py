@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # PYTHON_ARGCOMPLETE_OK
-"""Command-line interface for PE Ensemble (train, tune, evaluate, ensemble)."""
+"""Command-line interface for PE Ensemble (train, tune, evaluate, ensemble, design)."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +21,7 @@ from pe_common.filter_params import (
 from pe_ensemble import library
 from pe_ensemble.library import (
     COMBINE_METHODS,
+    DesignRequest,
     EnsembleMember,
     EnsembleRequest,
     EvaluationRequest,
@@ -203,6 +204,7 @@ def build_tuning_request(args: argparse.Namespace) -> TuningRequest:
         write_preset=args.write_preset,
         no_write_preset=args.no_write_preset,
         register_best_weights=args.register_best_weights,
+        search_space_overrides=_parse_json_object(getattr(args, "search_space_json", None)),
     )
 
 
@@ -238,6 +240,7 @@ def build_ensemble_request(args: argparse.Namespace) -> EnsembleRequest:
     combine_options = _parse_json_object(args.combine_options_json) or {}
     return EnsembleRequest(
         ensemble_name=args.ensemble_name,
+        kind=getattr(args, "kind", "join"),
         combine=args.combine,
         combine_options=combine_options,
         members=[parse_ensemble_member(raw) for raw in args.member],
@@ -245,6 +248,23 @@ def build_ensemble_request(args: argparse.Namespace) -> EnsembleRequest:
         **filter_kwargs_from_namespace(args),
         device=args.device,
         allow_data_leak=bool(getattr(args, "allow_data_leak", False)),
+    )
+
+
+def build_design_request(args: argparse.Namespace) -> DesignRequest:
+    members = [parse_ensemble_member(raw) for raw in args.member] or None
+    return DesignRequest(
+        sequence=args.sequence,
+        design_policy=args.design_policy,
+        mode=args.mode,
+        model_name=args.model,
+        weights=args.weights,
+        members=members,
+        ensemble_kind=args.kind,
+        combine=args.combine,
+        device=args.device,
+        max_edit_distance=args.max_edit_distance,
+        top_k=args.top_k,
     )
 
 
@@ -313,6 +333,11 @@ def _add_tune_parser(sub: argparse._SubParsersAction) -> None:
     _add_split_flags(parser)
     parser.add_argument("--fixed-hyperparameters-json", default=None)
     parser.add_argument(
+        "--search-space-json",
+        default=None,
+        help="JSON map of tunable parameter range/choice overrides",
+    )
+    parser.add_argument(
         "--pretrained-weights",
         default=None,
         help="Fine-tune HPO from this weight ID (sets load_pretrained=True)",
@@ -376,8 +401,21 @@ def _add_evaluate_parser(sub: argparse._SubParsersAction) -> None:
 
 
 def _add_ensemble_parser(sub: argparse._SubParsersAction) -> None:
-    parser = sub.add_parser("ensemble", help="Fuse member model predictions")
+    parser = sub.add_parser(
+        "ensemble",
+        help="Fuse member predictions, or score a deep ensemble",
+    )
     parser.add_argument("--ensemble-name", required=True)
+    parser.add_argument(
+        "--kind",
+        default="join",
+        choices=["join", "deep"],
+        help=(
+            "join fuses members with --combine. "
+            "deep averages distinct weight sets of one model and reports "
+            "their standard deviation as uncertainty."
+        ),
+    )
     parser.add_argument("--combine", default="mean", choices=list(COMBINE_METHODS))
     parser.add_argument("--combine-options-json", default=None)
     parser.add_argument(
@@ -410,12 +448,63 @@ def _add_ensemble_parser(sub: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=cmd_ensemble)
 
 
+def _add_design_parser(sub: argparse._SubParsersAction) -> None:
+    parser = sub.add_parser(
+        "design",
+        help="Enumerate pegRNAs and score them with a weight set or ensemble",
+    )
+    parser.add_argument(
+        "--sequence",
+        required=True,
+        help="Target-strand DNA with one (pre/after) edit annotation",
+    )
+    parser.add_argument(
+        "--design-policy",
+        default="optiprime",
+        choices=["optiprime", "anzalone"],
+    )
+    parser.add_argument("--mode", default="single", choices=["single", "ensemble"])
+    parser.add_argument("--model", default=None, help="Model name when --mode single")
+    parser.add_argument("--weights", default=None, help="Weight set ID when --mode single")
+    parser.add_argument(
+        "--kind",
+        default="join",
+        choices=["join", "deep"],
+        help="Ensemble scoring mode when --mode ensemble",
+    )
+    parser.add_argument("--combine", default="mean", choices=list(COMBINE_METHODS))
+    parser.add_argument(
+        "--member",
+        action="append",
+        default=[],
+        help="Member as model:weights (repeatable; required for --mode ensemble)",
+    )
+    parser.add_argument("--top-k", type=int, default=50)
+    parser.add_argument("--max-edit-distance", type=int, default=40)
+    _add_env_flags(parser)
+    parser.set_defaults(func=cmd_design)
+
+
 def _add_list_parsers(sub: argparse._SubParsersAction) -> None:
     sub.add_parser("methods", help="List ensemble combine methods").set_defaults(func=cmd_methods)
     models_p = sub.add_parser("models", help="List supported models")
     models_p.set_defaults(func=cmd_models)
-    weights_p = sub.add_parser("weights", help="List registered weights for a model")
-    weights_p.add_argument("--model", required=True, choices=list(supported_models()))
+    weights_p = sub.add_parser(
+        "weights",
+        help="List registered weights, or delete trained weight sets",
+    )
+    weights_p.add_argument(
+        "--model",
+        default=None,
+        help="Limit the list to one model. Required with --delete.",
+    )
+    weights_p.add_argument(
+        "--delete",
+        nargs="+",
+        default=None,
+        metavar="WEIGHT_ID",
+        help="Delete one or more trained weight sets for --model. Vendor and plugin weights are refused.",
+    )
     weights_p.set_defaults(func=cmd_weights)
     sub.add_parser("devices", help="List compute devices").set_defaults(func=cmd_devices)
 
@@ -439,17 +528,45 @@ def _add_logs_parser(sub: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=cmd_logs)
 
 
+def _add_plugins_parser(sub: argparse._SubParsersAction) -> None:
+    parser = sub.add_parser("plugins", help="Manage model plugins")
+    plugins_sub = parser.add_subparsers(dest="plugins_command", required=True)
+    promote = plugins_sub.add_parser(
+        "promote",
+        help="Move an active plugin from plugins/ to vendor/plugins/",
+    )
+    promote.add_argument("name", help="Plugin directory name")
+    promote.set_defaults(func=cmd_plugins_promote)
+
+
+def cmd_plugins_promote(args: argparse.Namespace) -> int:
+    from pe_common.plugins import PluginError
+
+    from pe_ensemble.plugins.manager import promote_plugin_bundle
+
+    try:
+        result = promote_plugin_bundle(args.name)
+    except FileNotFoundError as exc:
+        raise TrainingError(str(exc)) from exc
+    except PluginError as exc:
+        raise TrainingError(str(exc)) from exc
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=Path(sys.argv[0]).name if sys.argv else "peen",
-        description="PE Ensemble headless tools (train, tune, evaluate, ensemble).",
+        description="PE Ensemble headless tools (train, tune, evaluate, ensemble, design).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     _add_train_parser(sub)
     _add_tune_parser(sub)
     _add_evaluate_parser(sub)
     _add_ensemble_parser(sub)
+    _add_design_parser(sub)
     _add_list_parsers(sub)
+    _add_plugins_parser(sub)
     _add_jobs_parser(sub)
     _add_logs_parser(sub)
     return parser
@@ -558,6 +675,16 @@ def cmd_ensemble(args: argparse.Namespace) -> int:
     )
 
 
+def cmd_design(args: argparse.Namespace) -> int:
+    _apply_env_overrides(args)
+    if args.mode == "ensemble" and len(args.member) < 2:
+        raise TrainingError("design --mode ensemble requires at least two --member entries")
+    request = build_design_request(args)
+    result = library.execute_design(request)
+    print(json.dumps(result, indent=2, default=str))
+    return 0
+
+
 def cmd_methods(args: argparse.Namespace) -> int:
     del args
     for entry in library.combine_method_help():
@@ -572,7 +699,16 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 
 def cmd_weights(args: argparse.Namespace) -> int:
-    print(json.dumps(library.list_weight_entries(args.model), indent=2, default=str))
+    if args.delete:
+        if not args.model:
+            raise TrainingError("peen weights --delete requires --model")
+        result = library.delete_weights(
+            [{"model": args.model, "id": weight_id} for weight_id in args.delete]
+        )
+        print(json.dumps(result, indent=2))
+        return 1 if result["refused"] else 0
+    payload = library.list_registered_weights(args.model)
+    print(json.dumps(payload, indent=2, default=str))
     return 0
 
 

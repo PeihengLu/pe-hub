@@ -12,6 +12,7 @@ def load_studies() -> None:
         anzalone,
         deeppe,
         deepprime,
+        fei,
         minsepie,
         optiprime,
         pridict1,

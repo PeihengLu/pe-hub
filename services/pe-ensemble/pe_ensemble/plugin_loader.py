@@ -12,7 +12,6 @@ from pe_common.plugins import (
     list_active_plugin_dirs,
     load_manifest,
     load_module_from_file,
-    plugins_root,
 )
 
 from .models.registry import ModelSpec, model_registry
@@ -125,9 +124,11 @@ def _register_plugin_model(plugin_dir: Path, manifest: PluginManifest) -> None:
             raise PluginError(
                 f"Plugin name '{manifest.name}' conflicts with a built-in model"
             )
-        logger.info("Plugin model '%s' already registered; refreshing weights", manifest.name)
-        _register_plugin_weights(plugin_dir, manifest)
-        return
+        logger.info("Plugin model '%s' already registered; refreshing", manifest.name)
+        model_registry.unregister(
+            manifest.name,
+            force=existing.source == "vendor",
+        )
 
     wrapper_class = _import_wrapper_class(plugin_dir, manifest)
     hyperparameters = manifest.model.hyperparameters
@@ -139,11 +140,11 @@ def _register_plugin_model(plugin_dir: Path, manifest: PluginManifest) -> None:
             wrapper_class=wrapper_class,
             display_name=manifest.display_name,
             description=manifest.description,
-            model_type="plugin",
+            model_type="vendor" if manifest.distribution == "vendor" else "plugin",
             pe_db_format=manifest.model.pe_db_format,
             weight_format=manifest.model.weight_format,
             architecture_builder=architecture_builder,
-            source="plugin",
+            source=manifest.distribution,
         )
     )
     _register_plugin_weights(plugin_dir, manifest)
@@ -151,9 +152,12 @@ def _register_plugin_model(plugin_dir: Path, manifest: PluginManifest) -> None:
 
 
 def load_active_plugins(root: Optional[Path] = None) -> List[str]:
-    """Scan ``PLUGINS_ROOT`` and register active plugin models and weights."""
+    """Register active plugin models and weights.
+
+    Pass ``root`` to scan one directory. The default scan includes the local
+    workspace and ``vendor/plugins/``.
+    """
     global _loaded_plugins, _quarantined_plugins
-    root = root or plugins_root()
     loaded: List[str] = []
 
     for plugin_dir in list_active_plugin_dirs(root):
@@ -181,20 +185,25 @@ def load_active_plugins(root: Optional[Path] = None) -> List[str]:
 
 
 def unregister_plugin(name: str) -> None:
-    """Remove a plugin model from the registry if it was loaded from plugins."""
+    """Remove a plugin model from the registry if it was loaded from plugins.
+
+    Vendor models are removed only so a reload can import them again. The
+    delete API refuses them before calling this.
+    """
     global _loaded_plugins, _quarantined_plugins
     key = name.strip().lower()
     if model_registry.is_registered(key):
         spec = model_registry.get(key)
         if spec.source == "plugin":
             model_registry.unregister(key)
+        elif spec.source == "vendor":
+            model_registry.unregister(key, force=True)
     _loaded_plugins.discard(key)
     _quarantined_plugins.discard(key)
 
 
 def reload_active_plugins(root: Optional[Path] = None) -> List[str]:
     """Unregister plugin models then reload all active plugins."""
-    root = root or plugins_root()
     for name in list(_loaded_plugins):
         unregister_plugin(name)
     return load_active_plugins(root)

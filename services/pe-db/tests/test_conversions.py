@@ -863,6 +863,50 @@ def test_optiprime_assay_defaults_follow_study_context():
     assert mlh1["cas9_type"] == "PE2-Cas9"
 
 
+def test_optiprime_time_uses_catalog_harvest_time_hours():
+    spacer = "GTCATCTTAGTCATTACCTG"
+    wt = "ACGT" + spacer + "AGGTGTTCGTTG"
+    mut = "ACGT" + spacer[:10] + "G" + spacer[11:] + "AGGTGTTCGTTG"
+    df = pd.DataFrame(
+        {
+            "wt_sequence": [wt],
+            "mut_sequence": [mut],
+            "edit_len": [1],
+            "type_sub": [True],
+            "type_ins": [False],
+            "type_del": [False],
+            "protospacer_location_l": [4],
+            "protospacer_location_r": [24],
+            "pbs_location_l": [11],
+            "pbs_location_r": [21],
+            "rtt_location_l": [21],
+            "rtt_location_r": [34],
+            "editing_efficiency": [0.2],
+        }
+    )
+    cases = [
+        ("anzalone", "anzalone-endo", "hek293t", "pe2", 72.0 / 24.0),
+        ("fei", "fei-pe2-endo", "hek293t", "pe2", 120.0 / 24.0),
+        ("minsepie", "library-insert-set12", "hek293t", "pe2", 120.0 / 24.0),
+        ("minsepie", "library-insert-piggybac", "hap1", "pe2", 168.0 / 24.0),
+        ("deeppe", "deeppe-ht", "hek293t", "pe2", 115.2 / 24.0),
+        ("deeppe", "deeppe-endo", "hek293t", "pe2", 108.0 / 24.0),
+        ("deeppe", "deeppe-endo", "hct116", "pe2", 115.2 / 24.0),
+        ("deepprime", "deepprime-clinvar", "hek293t", "pe2", 192.0 / 24.0),
+        ("deepprime", "deepprime-small", "hek293t", "pe2", 168.0 / 24.0),
+        ("deepprime", "deepprime-off", "hek293t", "pe2", 240.0 / 24.0),
+        ("pridict1", "library2-invivo", "liver_gfpplus", "pe2", 1176.0 / 24.0),
+        ("pridict2", "library-diverse-invivo", "adv", "pe2", 1008.0 / 24.0),
+        ("optiprime", "lib-mmr", "hek293t", "pe2", 72.0 / 24.0),
+        ("optiprime", "lib-mmr", "hela", "pe2", 120.0 / 24.0),
+    ]
+    for study, dataset, cell_line, pe_system, expected_days in cases:
+        out = standardized_to_optiprime_dataframe(
+            df, study=study, dataset=dataset, cell_line=cell_line, pe_system=pe_system
+        ).iloc[0]
+        assert out["time"] == pytest.approx(expected_days), (study, dataset, cell_line)
+
+
 def test_optiprime_synthetic_g21_is_lowercase():
     genomic = "ATCCCTTCTGCAGCACCAGG"  # starts with A, not G
     wt = "TTTT" + genomic + "ATCG"

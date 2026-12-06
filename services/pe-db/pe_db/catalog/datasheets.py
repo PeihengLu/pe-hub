@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..config import get_settings
 from ..db.models import Dataset, Datasheet
-from ..db.session import get_session
+from ..db.session import get_engine, get_session
 from .records import DatasheetScaffoldAssignment, canonical_dataset_name
 from .scaffolds import (
     MINSEPIE_DATASET_SCAFFOLD_ID,
@@ -22,7 +22,8 @@ from .scaffolds import (
     default_scaffold_for_pridict,
     scaffold_id_from_deepprime_label,
 )
-from .seed import _upsert_studies_and_datasets
+from .seed import _migrate_datasheet_catalog_columns, _upsert_studies_and_datasets
+from .studies import resolve_harvest_time_hours
 
 logger = logging.getLogger(__name__)
 
@@ -371,6 +372,9 @@ def _index_exported_datasheets(
 
         rel_path = _relative_data_path(data_file, data_root)
         num_samples = _count_samples(data_file)
+        harvest_time_hours = resolve_harvest_time_hours(
+            study_key, dataset_name, cell_line, pe_system
+        )
 
         existing = session.scalar(
             select(Datasheet).where(
@@ -388,12 +392,14 @@ def _index_exported_datasheets(
                     pe_system=pe_system,
                     scaffold_id=scaffold_id,
                     num_samples=num_samples,
+                    harvest_time_hours=harvest_time_hours,
                 )
             )
         else:
             existing.file_path = rel_path
             existing.scaffold_id = scaffold_id
             existing.num_samples = num_samples
+            existing.harvest_time_hours = harvest_time_hours
         updated += 1
     return updated
 
@@ -419,6 +425,7 @@ def index_exported_datasheets(
     )
     scaffold_by_datasheet = _scaffold_assignment_lookup(assignments)
 
+    _migrate_datasheet_catalog_columns(get_engine())
     with get_session() as session:
         dataset_index = _upsert_studies_and_datasets(session)
         pruned_datasets = _prune_unregistered_datasets(session, dataset_index)

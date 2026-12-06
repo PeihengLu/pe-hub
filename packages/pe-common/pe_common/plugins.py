@@ -21,6 +21,7 @@ MANIFEST_JSON = "manifest.json"
 PLUGIN_NAME_PATTERN = re.compile(r"^[a-z0-9_]+$")
 BUILTIN_MODEL_NAMES = frozenset({"deepprime", "oped", "pridict2"})
 BUILTIN_FORMAT_NAMES = frozenset({"deepprime", "pridict", "pridict2", "oped"})
+PLUGIN_DISTRIBUTIONS = frozenset({"plugin", "vendor"})
 
 PluginStatus = str  # pending | active | rejected
 
@@ -30,13 +31,30 @@ class PluginError(ValueError):
 
 
 def plugins_root() -> Path:
-    """Resolve the shared plugins directory (default: ``<repo>/plugins``)."""
+    """Local plugin workspace (default: ``<repo>/plugins``).
+
+    Uploads land here. This directory is not the long-term home of shipped models.
+    """
     import os
 
     env = os.getenv("PLUGINS_ROOT")
     if env:
         return Path(env).expanduser().resolve()
     return (PROJECT_ROOT / "plugins").resolve()
+
+
+def vendor_plugins_root() -> Path:
+    """Shipped plugin bundles (default: ``<repo>/vendor/plugins``).
+
+    Distinct from ``vendor/models/``, which holds the upstream checkouts of the
+    built-in models.
+    """
+    import os
+
+    env = os.getenv("VENDOR_PLUGINS_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    return (PROJECT_ROOT / "vendor" / "plugins").resolve()
 
 
 def _utc_now_iso() -> str:
@@ -150,6 +168,7 @@ class PluginManifest:
     format: Optional[PluginFormatSpec] = None
     model: Optional[PluginModelSpec] = None
     weights: tuple[PluginWeightSpec, ...] = ()
+    distribution: str = "plugin"
     raw: Dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -173,6 +192,21 @@ def _optional_str_list(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
     return tuple(item.strip() for item in raw if item.strip())
 
 
+def parse_distribution(value: Any) -> str:
+    """Return ``plugin`` or ``vendor``. Missing means a normal uploaded plugin."""
+    if value is None:
+        return "plugin"
+    if not isinstance(value, str):
+        raise PluginError("manifest.distribution must be 'plugin' or 'vendor'")
+    distribution = value.strip().lower()
+    if distribution not in PLUGIN_DISTRIBUTIONS:
+        raise PluginError(
+            "manifest.distribution must be 'plugin' or 'vendor', "
+            f"got '{value}'"
+        )
+    return distribution
+
+
 def validate_plugin_name(name: str) -> str:
     key = name.strip().lower()
     if not PLUGIN_NAME_PATTERN.match(key):
@@ -191,6 +225,7 @@ def parse_manifest_data(data: Mapping[str, Any]) -> PluginManifest:
     display_name = _require_str(data, "display_name", "manifest")
     description = _require_str(data, "description", "manifest")
     authors = _optional_str_list(data, "authors")
+    distribution = parse_distribution(data.get("distribution"))
 
     format_spec: Optional[PluginFormatSpec] = None
     format_raw = data.get("format")
@@ -266,6 +301,7 @@ def parse_manifest_data(data: Mapping[str, Any]) -> PluginManifest:
         format=format_spec,
         model=model_spec,
         weights=tuple(weight_specs),
+        distribution=distribution,
         raw=dict(data),
     )
 
@@ -295,6 +331,34 @@ def parse_manifest_bytes(content: bytes) -> PluginManifest:
     return parse_manifest_data(payload)
 
 
+def set_manifest_distribution(plugin_dir: Path, distribution: str) -> None:
+    """Set ``distribution`` in the on-disk manifest, leaving the other fields intact."""
+    distribution = parse_distribution(distribution)
+    manifest_path = find_manifest_path(plugin_dir)
+    if manifest_path is None:
+        raise PluginError(f"No manifest.yaml or manifest.json in {plugin_dir}")
+    if manifest_path.suffix.lower() == ".json":
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise PluginError(f"Manifest must be a mapping: {manifest_path}")
+        payload["distribution"] = distribution
+        manifest_path.write_text(
+            json.dumps(payload, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        return
+
+    text = manifest_path.read_text(encoding="utf-8")
+    line = f"distribution: {distribution}"
+    if re.search(r"(?m)^distribution\s*:", text):
+        text = re.sub(r"(?m)^distribution\s*:.*$", line, text, count=1)
+    else:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += f"{line}\n"
+    manifest_path.write_text(text, encoding="utf-8")
+
+
 def load_manifest(plugin_dir: Path) -> PluginManifest:
     manifest_path = find_manifest_path(plugin_dir)
     if manifest_path is None:
@@ -307,8 +371,7 @@ def load_manifest(plugin_dir: Path) -> PluginManifest:
     return manifest
 
 
-def list_plugin_dirs(root: Optional[Path] = None) -> List[Path]:
-    root = root or plugins_root()
+def _plugin_dirs_under(root: Path) -> List[Path]:
     if not root.is_dir():
         return []
     dirs: List[Path] = []
@@ -316,6 +379,31 @@ def list_plugin_dirs(root: Optional[Path] = None) -> List[Path]:
         if child.is_dir() and not child.name.startswith(".") and find_manifest_path(child):
             dirs.append(child)
     return dirs
+
+
+def list_plugin_dirs(root: Optional[Path] = None) -> List[Path]:
+    """List plugin bundles.
+
+    An explicit ``root`` scans only that directory. The default scan reads the
+    local workspace and ``vendor/plugins/``. A shipped bundle wins when the
+    same name exists in both places.
+    """
+    if root is not None:
+        return _plugin_dirs_under(root)
+    found: Dict[str, Path] = {}
+    for plugin_dir in _plugin_dirs_under(plugins_root()):
+        found[plugin_dir.name] = plugin_dir
+    for plugin_dir in _plugin_dirs_under(vendor_plugins_root()):
+        previous = found.get(plugin_dir.name)
+        if previous is not None and previous.resolve() != plugin_dir.resolve():
+            logger.warning(
+                "Plugin '%s' exists in both %s and %s; using the shipped copy",
+                plugin_dir.name,
+                previous,
+                plugin_dir,
+            )
+        found[plugin_dir.name] = plugin_dir
+    return [found[name] for name in sorted(found)]
 
 
 def list_active_plugin_dirs(root: Optional[Path] = None) -> List[Path]:

@@ -4,6 +4,8 @@ from typing import Callable, List, Dict, Any, Optional, Tuple, Union
 import pandas as pd
 import torch
 
+from .tunable import TunableParamSpec
+
 
 class BasePEModel(ABC):
     """Base interface for all Prime Editing prediction models"""
@@ -92,6 +94,11 @@ class BasePEModel(ABC):
                 feature_df = feature_df.drop(columns=[column])
         prepared = self.prepare_data(feature_df)
         return self.predict(prepared)
+
+    @classmethod
+    def tunable_parameters(cls) -> List[TunableParamSpec]:
+        """Return model-specific tunable hyperparameters and their reasonable limits."""
+        return []
 
     def get_model_info(self) -> Dict[str, Any]:
         """Return model metadata"""

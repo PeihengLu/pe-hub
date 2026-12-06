@@ -289,8 +289,7 @@ Model service. Usage and API: [`services/pe-ensemble/README.md`](../services/pe-
 
 `main.py` holds every HTTP route. Job create/submit/status/logs/kill and
 catalog lookups go through `library.py`; plugin upload/validate still talks
-to `plugins/manager.py`. `plugin_loader.py` imports plugin wrappers.
-`train_models.py` and `tune_models.py` are thin script entry points.
+to `plugins/manager.py`. `plugin_loader.py` imports plugin wrappers. `cli.py` is the `peen` entry point.
 
 ### `pe_ensemble/models/` — wrappers and the weight registry
 
@@ -357,8 +356,10 @@ layers entirely, which is what tuning trials use.
   `leakage.py` compares a weight set's recorded training loci against the
   evaluation set and warns or excludes; `benchmark.py` resolves named
   benchmarks.
-- `ensemble/` — `combine.py` fuses member predictions; `runner.py`
-  orchestrates multi-model jobs via `predict_on_frame`.
+- `ensemble/` — `combine.py` fuses member predictions (kind `join`);
+  `uncertainty.py` reports the mean and member standard deviation for a deep
+  ensemble of one model's weight sets; `runner.py` orchestrates jobs via
+  `predict_on_frame`. Design scoring uses the same split.
 - `plugins/` — `manager.py` handles upload, activation and removal;
   `validation_jobs.py` is a thin `JobStore` wrapper around validation manifests.
 
@@ -370,7 +371,7 @@ and `mark_succeeded` helpers; the shared filesystem mechanics live in
 ### `pe_ensemble/` — CLI
 
 `cli.py` is the `peen` entry point (`train`, `tune`, `evaluate`,
-`ensemble`, `jobs`, `logs`, `devices`, `models`). `main.py` is FastAPI.
+`ensemble`, `design`, `jobs`, `logs`, `devices`, `models`). `main.py` is FastAPI.
 Both call `pe_ensemble.library` for jobs, catalog, PE-DB filter, and
 runners — the same split as `pedb` / `pe_db.main` and `pe_db.library`.
 

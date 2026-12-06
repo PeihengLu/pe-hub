@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..ensemble.combine import COMBINE_METHODS, CombineMethod
-from ..ensemble.schemas import EnsembleMember
+from ..ensemble.schemas import EnsembleKind, EnsembleMember, validate_deep_ensemble_members
 
 DesignPolicy = Literal["optiprime", "anzalone"]
 DesignMode = Literal["single", "ensemble"]
@@ -25,6 +25,7 @@ class DesignRequest(BaseModel):
     model_name: Optional[str] = None
     weights: Optional[str] = None
     members: Optional[List[EnsembleMember]] = None
+    ensemble_kind: EnsembleKind = "join"
     combine: CombineMethod = "mean"
     combine_options: Dict[str, Any] = Field(default_factory=dict)
     device: Optional[str] = "auto"
@@ -62,6 +63,9 @@ class DesignRequest(BaseModel):
         else:
             if not self.members or len(self.members) < 2:
                 raise ValueError("mode='ensemble' requires at least two members")
+            if self.ensemble_kind == "deep":
+                validate_deep_ensemble_members(self.members, self.combine)
+                return self
             if self.combine == "weighted_mean":
                 explicit = [member.member_weight for member in self.members]
                 if any(weight is None for weight in explicit):

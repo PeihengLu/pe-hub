@@ -53,6 +53,8 @@ pub fn download_assets_blocking(
     let mut cmd = Command::new(&python_exe);
     cmd.arg(&script);
     cmd.arg("--app-data-dir").arg(&paths.app_data_dir);
+    cmd.arg("--datasets-dir").arg(&paths.datasets_dir);
+    cmd.arg("--weights-dir").arg(&paths.weights_dir);
     cmd.arg("--assets");
     for id in asset_ids {
         cmd.arg(id);

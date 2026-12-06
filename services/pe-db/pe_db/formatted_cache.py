@@ -23,7 +23,7 @@ FORMATTED_CACHE_REVISIONS: dict[str, int] = {
     "pridict": 8,  # overhang left: insert-start vs already-after-insert rha_l
     "pridict2": 8,
     "oped": 8,  # full unpadded WT target; no fixed 47/350 crop or A-pad flanks
-    "optiprime": 8,  # RHA after last mismatch for silent/multi-base substitutions
+    "optiprime": 9,  # catalog harvest_time_hours (hours -> calendar days) for ODE time
 }
 
 

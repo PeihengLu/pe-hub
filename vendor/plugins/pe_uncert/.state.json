@@ -1,0 +1,83 @@
+{
+  "file_hashes": {
+    "__pycache__/convert.cpython-311.pyc": "d1e65903219d4f9dd642d49e9c4dcd01baf8f8032d31153a76740780b7155c47",
+    "__pycache__/wrapper.cpython-311.pyc": "79169ae729ba75839bb77ba292868cc5fdefb6c7a8c2a03c622556f77fd6345f",
+    "convert.py": "00667fa3a2cce8702c4ca24642ab5ae5d982fb9bd64057d3e99742f19b993134",
+    "manifest.yaml": "ee87d4ca0fb617a045aeda40259412b56b78369621a5b165c2676d6b7c6711a6",
+    "pe_uncert_models/__init__.py": "2ac60739d79a9819f7eb1065bc695e154f934b9b5fb5745794697c29fe99da30",
+    "pe_uncert_models/__pycache__/__init__.cpython-311.pyc": "c1eabe8a53061612bf668da8382ac32baeb6a2f8cb73820b6cd1f5bd6f3d3caf",
+    "pe_uncert_models/models/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "pe_uncert_models/models/__pycache__/__init__.cpython-311.pyc": "75dd7f661b6b3ec1920f90d88a88e132b9b04257b3cc47c8203cb225db6eefb6",
+    "pe_uncert_models/models/__pycache__/base.cpython-311.pyc": "29226274d489b0cd59ca4494e9b3b1014cf8a37cd01f88e09cfd9f400ed4bb86",
+    "pe_uncert_models/models/__pycache__/block_nets.cpython-311.pyc": "7d432fc628243c628350f2c845128c19b89e92fa86f899d7a47766d58972960c",
+    "pe_uncert_models/models/__pycache__/crispAIPE.cpython-311.pyc": "d59ada5629e5c98f7c441d3735b45920aaf6eb7f7e021ce28a8ed9bcd0c5cc63",
+    "pe_uncert_models/models/base.py": "5770282de88974879be8f2abad79a25902907a2b471643f96c3b16d3d45602a3",
+    "pe_uncert_models/models/block_nets.py": "ba6b926b0024c7ddcf66e9d898a8e36cf42284966b06a6937ca53e4358491895",
+    "pe_uncert_models/models/crispAIPE.py": "3a0e5ec54fe3019a69aad4cff0a66250b428ba0668d8843431fc41133903a64a",
+    "validation.log": "e1f8342799794e50428af3a724aba7e05b877c849421df595fdd0ee2c652a6c9",
+    "wrapper.py": "7897dd0dd4c9dc907258b9b04091a7a0dc35fc3deca897d5e5099e84a1fc8861"
+  },
+  "status": "active",
+  "updated_at": "2026-10-10T11:31:36Z",
+  "validation_report": {
+    "checks": [
+      {
+        "detail": "version 0.1.0, fixture=standardized_small.csv",
+        "duration_ms": 3.47,
+        "id": "manifest_schema",
+        "passed": true
+      },
+      {
+        "detail": "convert module imported",
+        "duration_ms": 0.65,
+        "id": "import_convert",
+        "passed": true
+      },
+      {
+        "detail": "2 rows converted",
+        "duration_ms": 12.34,
+        "id": "conversion_roundtrip",
+        "passed": true
+      },
+      {
+        "detail": "wrapper module imported",
+        "duration_ms": 0.86,
+        "id": "import_wrapper",
+        "passed": true
+      },
+      {
+        "detail": "PeUncertWrapper",
+        "duration_ms": 0.0,
+        "id": "interface_compliance",
+        "passed": true
+      },
+      {
+        "detail": "train returned 3 keys",
+        "duration_ms": 12.74,
+        "id": "train_smoke",
+        "passed": true
+      },
+      {
+        "detail": "format=pe_uncert_weights",
+        "duration_ms": 17.3,
+        "id": "save_to_registry",
+        "passed": true
+      },
+      {
+        "detail": "pearson=1.0000000000000002, spearman=1.0",
+        "duration_ms": 6.76,
+        "id": "eval_smoke",
+        "passed": true
+      },
+      {
+        "detail": "2 predictions",
+        "duration_ms": 4.78,
+        "id": "predict_smoke",
+        "passed": true
+      }
+    ],
+    "passed": true,
+    "plugin_name": "pe_uncert",
+    "validated_at": "2026-10-10T11:31:23Z"
+  }
+}

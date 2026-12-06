@@ -106,12 +106,14 @@ Lifecycle states in `.state.json`:
 - `active` — passed the correctness gate; registered into both services.
 - `rejected` — failed validation; report retained for the submitter.
 
-Both services scan `PLUGINS_ROOT` on startup and register only `active`
-plugins. PE Database imports `convert.py`; PE Ensemble imports `wrapper.py`.
-Weights are imported into the existing weight registry.
+Both services scan `PLUGINS_ROOT` and `vendor/plugins/` on startup and register
+only `active` plugins. PE Database imports `convert.py`; PE Ensemble imports
+`wrapper.py`. Weights are imported into the existing weight registry.
 
-`PLUGINS_ROOT` defaults to `<repo>/plugins` and is overridable by env var (same
-pattern as `WEIGHTS_ROOT`, `TRAINING_JOBS_ROOT`).
+`PLUGINS_ROOT` defaults to `<repo>/plugins` and is the local upload workspace.
+Shipped models are moved to `<repo>/vendor/plugins` (`VENDOR_PLUGINS_ROOT`) so
+that workspace does not accumulate one committed directory per contributor.
+`vendor/models/` remains the upstream checkout for the built-in models.
 
 ## 5. Manifest contract (`manifest.yaml`)
 

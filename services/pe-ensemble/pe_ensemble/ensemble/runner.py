@@ -26,6 +26,7 @@ from ..training.progress_log import model_run_stream_context
 from .combine import combine_predictions
 from .jobs import append_log, job_log_context, mark_cancelled, mark_failed, mark_running, mark_skipped, mark_succeeded
 from .schemas import EnsembleMember, EnsembleRequest
+from .uncertainty import member_mean_and_std, uncertainty_summary
 
 logger = logging.getLogger(__name__)
 
@@ -196,8 +197,9 @@ def execute_ensemble(
             f"{member.model_name}:{member.weights}" for member in request.members
         )
         _log(
-            f"Starting ensemble={request.ensemble_name} combine={request.combine} "
-            f"device={resolved_device_id} members=[{member_labels}]"
+            f"Starting ensemble={request.ensemble_name} kind={request.kind} "
+            f"combine={request.combine} device={resolved_device_id} "
+            f"members=[{member_labels}]"
         )
 
         try:
@@ -225,6 +227,7 @@ def execute_ensemble(
                     _log(message)
                     payload = {
                         "ensemble_name": request.ensemble_name,
+                        "kind": request.kind,
                         "combine": request.combine,
                         "device": resolved_device_id,
                         "skipped": True,
@@ -275,6 +278,7 @@ def execute_ensemble(
                             n_samples=int(len(std_df)),
                             members=request.members,
                         )
+                        payload["kind"] = request.kind
                         if exclusion is not None and exclusion.is_empty:
                             payload["leak"] = {
                                 **payload.get("leak", {}),
@@ -305,6 +309,7 @@ def execute_ensemble(
                         n_samples=int(len(std_df)),
                         members=request.members,
                     )
+                    payload["kind"] = request.kind
                     message = (
                         f"Aborting ensemble: potential data leak ({leak.reason}). "
                         f"{leak.detail.get('message', '')}"
@@ -383,6 +388,10 @@ def execute_ensemble(
                 request.combine,
                 options=combine_options,
             )
+            uncertainty = None
+            if request.kind == "deep":
+                _mean, member_std = member_mean_and_std(prediction_matrix)
+                uncertainty = uncertainty_summary(y_true, combined, member_std)
             combined_metrics = regression_metrics(y_true, combined.tolist())
             for member_index, member in enumerate(request.members):
                 member_metrics.append(
@@ -398,6 +407,7 @@ def execute_ensemble(
 
             payload = {
                 "ensemble_name": request.ensemble_name,
+                "kind": request.kind,
                 "combine": request.combine,
                 "combine_options": combine_options,
                 "device": resolved_device_id,
@@ -414,6 +424,8 @@ def execute_ensemble(
                     for member in request.members
                 ],
             }
+            if uncertainty is not None:
+                payload["uncertainty"] = uncertainty
             if leak_exclusion_warning is not None:
                 payload["leak_warning"] = leak_exclusion_warning
                 _log(
@@ -426,10 +438,18 @@ def execute_ensemble(
                     f"Warning: proceeded despite potential data leak ({leak.reason}); "
                     "metrics may be optimistic."
                 )
-            _log(
+            success_line = (
                 f"Ensemble succeeded; n_samples={payload['n_samples']} "
                 f"pearson={combined_metrics.get('pearson')}"
             )
+            if uncertainty is not None and uncertainty.get("mean_std") is not None:
+                coverage = uncertainty.get("coverage_1std")
+                coverage_text = "n/a" if coverage is None else f"{float(coverage):.3f}"
+                success_line += (
+                    f" mean_std={float(uncertainty['mean_std']):.4f} "
+                    f"coverage_1std={coverage_text}"
+                )
+            _log(success_line)
             if job_id:
                 mark_succeeded(job_id, payload)
             return payload

@@ -1,0 +1,146 @@
+% Draft architecture figure for the surveyed PE predictors.
+%
+% Compile from this directory:
+%   pdflatex model_architectures.tex
+%
+% PlotNeuralNet (https://github.com/HarisIqbal88/PlotNeuralNet) is itself TikZ.
+% Its programmatic entry point is pycore/tikzeng.py (to_Conv, to_Pool,
+% to_connection, to_generate). Use those pics for a conv/pool slab such as
+% DeepPrime's front end, and keep the macros below for every branch, mask,
+% and merge. A 3D slab has no notion of two streams joining.
+%
+% To drop a PlotNeuralNet slab into the DeepPrime row, clone that repo and
+% replace the Conv2d / Conv1d nodes with:
+%   \pic[shift={(0,0,0)}] at (0,0,0)
+%     {Box={name=dpconv, caption=Conv2d, xlabel={{4, }}, ylabel=128,
+%           zlabel=L, fill=\ConvColor, height=28, width=2, depth=28}};
+% then \draw[arr] (dpconv-east) -- (dp-gru.west);
+
+\documentclass[tikz,border=8pt]{standalone}
+\usetikzlibrary{positioning,calc,arrows.meta,fit,backgrounds}
+
+\tikzset{
+  seq/.style={
+    draw=blue!55!black, fill=blue!8, rounded corners=1.5pt,
+    align=center, font=\scriptsize, inner sep=3pt,
+    text width=2.15cm, minimum height=9.5mm
+  },
+  feat/.style={seq, draw=orange!70!black, fill=orange!14},
+  head/.style={seq, draw=black!65, fill=black!4},
+  arr/.style={-{Stealth[length=1.7mm]}, semithick, draw=black!70},
+  track/.style={font=\scriptsize, text=black!55, anchor=east, inner sep=1pt},
+  model/.style={font=\bfseries\small, anchor=south west, inner sep=0pt},
+  subtitle/.style={font=\scriptsize, text=black!55, anchor=west, inner sep=0pt},
+  legend box/.style={draw, rounded corners=1pt, minimum width=3.2mm, minimum height=2.4mm, inner sep=0pt}
+}
+
+% \block{name}{style}{position keys}{two-line label}
+% Position keys go in the node's second option list, e.g. right=of foo
+% or at={(1,2)}.
+\newcommand{\block}[4]{\node[#2] (#1) [#3] {#4};}
+\newcommand{\link}[2]{\draw[arr] (#1) -- (#2);}
+\newcommand{\track}[2]{\node[track] at ($(#1.west)+(-1.5mm,0)$) {#2};}
+% Merge box to the right of #1, vertically halfway between #1 and #2.
+\newcommand{\mergehead}[4]{%
+  \coordinate (#3-y) at ($(#1.east)!0.5!(#2.east)$);
+  \node[head, anchor=west] (#3) at ($(#1.east |- #3-y)+(10mm,0)$) {#4};
+}
+% Lower input joins the head along the bottom, so the arrow stays outside the rows.
+\newcommand{\linkbelow}[2]{\draw[arr] (#1.south) -- ++(0,-3.5mm) -| (#2.south);}
+
+\begin{document}
+\begin{tikzpicture}[node distance=7mm and 6mm]
+
+  % ----- legend -----
+  \node[legend box, fill=blue!8, draw=blue!55!black] (leg-seq) at (0,0.55) {};
+  \node[font=\scriptsize, anchor=west] at ($(leg-seq.east)+(1.5mm,0)$) {Sequence path};
+  \node[legend box, fill=orange!14, draw=orange!70!black] (leg-feat) at (3.15,0.55) {};
+  \node[font=\scriptsize, anchor=west] at ($(leg-feat.east)+(1.5mm,0)$) {Side features};
+  \node[legend box, fill=black!4, draw=black!65] (leg-head) at (6.35,0.55) {};
+  \node[font=\scriptsize, anchor=west] at ($(leg-head.east)+(1.5mm,0)$) {Fusion head};
+
+  % ----- DeepPrime -----
+  \node[model] (dp-title) at (0,-0.55) {DeepPrime};
+  \node[subtitle] at (dp-title.east) {\quad CNN then bidirectional GRU};
+
+  \block{dp-oh}{seq}{at={(1.55,-1.55)}} {One-hot\\4 channels}
+  \block{dp-c2}{seq}{right=of dp-oh} {Conv2d\\kernel $2\times 3$}
+  \block{dp-c1}{seq}{right=of dp-c2} {Conv1d stack\\pool $\times 3$}
+  \block{dp-gru}{seq}{right=of dp-c1} {BiGRU\\last step, 12}
+  \link{dp-oh}{dp-c2} \link{dp-c2}{dp-c1} \link{dp-c1}{dp-gru}
+  \track{dp-oh}{Sequence}
+
+  \block{dp-f}{feat}{at={(1.55,-2.75)}} {24 features\\z-scored}
+  \block{dp-mlp}{feat}{right=of dp-f} {Feature MLP\\96--64--128}
+  \link{dp-f}{dp-mlp}
+  \track{dp-f}{Features}
+
+  \mergehead{dp-gru}{dp-mlp}{dp-head}{Concat head\\140 $\to$ softplus}
+  \link{dp-gru}{dp-head}
+  \linkbelow{dp-mlp}{dp-head}
+  \node[fit=(dp-title)(dp-oh)(dp-f)(dp-head), inner sep=0pt] (dp-box) {};
+
+  % ----- PRIDICT2 -----
+  \node[model] (pr-title) at ($(dp-box.south west)+(0,-0.85)$) {PRIDICT2};
+  \node[subtitle] at (pr-title.east) {\quad dual annotated bidirectional GRU};
+
+  \block{pr-we}{seq}{at={($(pr-title.west)+(1.55,-1.05)$)}} {Annot embed\\base, spacer, PBS, RT}
+  \block{pr-wr}{seq}{right=of pr-we} {BiGRU\\packed lengths}
+  \block{pr-wg}{seq}{right=of pr-wr} {Global pool\\full mask}
+  \block{pr-wl}{seq}{right=of pr-wg} {RT pool\\RTT mask}
+  \link{pr-we}{pr-wr} \link{pr-wr}{pr-wg} \link{pr-wg}{pr-wl}
+  \track{pr-we}{Wild type}
+
+  \block{pr-ee}{seq}{below=of pr-we} {Annot embed\\base, PBS, RT}
+  \block{pr-er}{seq}{right=of pr-ee} {BiGRU\\packed lengths}
+  \block{pr-eg}{seq}{right=of pr-er} {Global pool\\full mask}
+  \block{pr-el}{seq}{right=of pr-eg} {RT pool\\RTT mask}
+  \link{pr-ee}{pr-er} \link{pr-er}{pr-eg} \link{pr-eg}{pr-el}
+  \track{pr-ee}{Edited}
+
+  \block{pr-sf}{feat}{below=of pr-ee} {Seq features\\MFE and scalars}
+  \block{pr-sm}{feat}{right=of pr-sf} {MLP embed\\one block}
+  \link{pr-sf}{pr-sm}
+  \track{pr-sf}{Features}
+
+  \mergehead{pr-wl}{pr-sm}{pr-head}{MLP decoder\\5 vectors, softplus}
+  \link{pr-wl}{pr-head}
+  \link{pr-el}{pr-head}
+  \linkbelow{pr-sm}{pr-head}
+  \node[fit=(pr-title)(pr-we)(pr-sf)(pr-head), inner sep=0pt] (pr-box) {};
+
+  % ----- OPED (shipped order3 encoder--decoder; repeated for 1-, 2-, 3-mers) -----
+  \node[model] (op-title) at ($(pr-box.south west)+(0,-0.85)$) {OPED};
+  \node[subtitle] at (op-title.east) {\quad order-3 encoder--decoder, three k-mer orders};
+
+  \block{op-tok}{seq}{at={($(op-title.west)+(1.55,-1.05)$)}} {Tokens\\1-, 2-, 3-mer}
+  \block{op-enc}{seq}{right=of op-tok} {Target encoder\\+ positions}
+  \block{op-pbs}{seq}{right=of op-enc} {PBS decoder\\attends to target}
+  \block{op-rt}{seq}{right=of op-pbs} {RT decoder\\attends to target}
+  \block{op-pool}{head}{right=of op-rt} {Attention pool\\9 vectors}
+  \block{op-fc}{head}{right=of op-pool} {Fully connected\\scalar efficiency}
+  \link{op-tok}{op-enc} \link{op-enc}{op-pbs} \link{op-pbs}{op-rt}
+  \link{op-rt}{op-pool} \link{op-pool}{op-fc}
+  \track{op-tok}{Per k-mer}
+  \node[fit=(op-title)(op-tok)(op-fc), inner sep=0pt] (op-box) {};
+
+  % ----- OptiPrime: one ODE model. The five shipped checkpoints are averaged
+  % only at scoring time (DESIGN_PE / PREDICT_PE), not inside the graph.
+  \node[model] (oi-title) at ($(op-box.south west)+(0,-0.85)$) {OptiPrime};
+  \node[subtitle] at (oi-title.east) {\quad one HetFormer plus ODE kinetics};
+
+  \block{oi-hd}{seq}{at={($(oi-title.west)+(1.55,-1.05)$)}} {Heteroduplex\\unedited and edited}
+  \block{oi-hf}{seq}{right=of oi-hd} {HetFormer\\3 shared heads}
+  \link{oi-hd}{oi-hf}
+  \track{oi-hd}{Sequence}
+
+  \block{oi-rt}{feat}{below=of oi-hd} {Other rates\\pe\_on, syn, MMR}
+  \track{oi-rt}{Rates}
+
+  \mergehead{oi-hf}{oi-rt}{oi-ode}{ODE\\edited fraction}
+  \link{oi-hf}{oi-ode}
+  \linkbelow{oi-rt}{oi-ode}
+  \node[fit=(oi-title)(oi-hd)(oi-rt)(oi-ode), inner sep=0pt] (oi-box) {};
+
+\end{tikzpicture}
+\end{document}

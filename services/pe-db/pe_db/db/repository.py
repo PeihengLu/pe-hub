@@ -956,6 +956,7 @@ class CatalogRepository:
             pe_system=row.pe_system,
             scaffold_id=row.scaffold_id,
             num_samples=row.num_samples,
+            harvest_time_hours=row.harvest_time_hours,
             updated_at=row.updated_at,
             study_name=row.dataset.study.name if row.dataset and row.dataset.study else None,
             dataset_name=row.dataset.name if row.dataset else None,

@@ -29,13 +29,13 @@ Five subpackages under `pe_ensemble/`, each owning one stage. Cross-service cont
 | `pe_ensemble/models/` | Model wrappers and the weights registry |
 | `pe_ensemble/training/` | Train and tune orchestration, data fetching, search spaces |
 | `pe_ensemble/evaluation/` | Benchmark jobs and leakage checks |
-| `pe_ensemble/ensemble/` | Post-hoc fusion of multiple models' predictions |
+| `pe_ensemble/ensemble/` | Post-hoc fusion (`join`) and deep-ensemble uncertainty |
 | `pe_ensemble/compute/` | Device scheduling, shared `JobStore`, job lifecycle, logging |
 | `pe_ensemble/plugins/` | Third-party model plugin discovery and validation |
 
 `main.py` holds every HTTP route; `cli.py` is `peen`. Both call
 `pe_ensemble.library` for jobs, catalog, and runners, so HTTP and CLI cannot
-drift. `train_models.py` and `tune_models.py` remain thin shims.
+drift.
 
 ### `pe_ensemble/models/` — wrappers and weights
 
@@ -127,12 +127,12 @@ Behaviour that is easy to break and worth knowing:
 - `GET /train/devices` - Per-device training occupancy and queue depth
 - `GET /data/filter` - Proxy PE-DB filter/export (same contract as PE Hub export)
 - `POST /predict` - Sequence prediction stub
-- `POST /design` - Enumerate design-policy pegRNAs, score with a weight or ensemble, and rank
+- `POST /design` - Enumerate design-policy pegRNAs and rank them. `mode=ensemble` with `ensemble_kind=deep` attaches a per-design uncertainty (member standard deviation)
 - `POST /evaluate` - Queue an asynchronous benchmark job
 - `GET /evaluate/status/{job_id}` - Benchmark job status and metrics
 - `GET /evaluate/logs/{job_id}` - Benchmark job logs
 - `GET /evaluate/jobs` - List recent benchmark jobs
-- `POST /ensemble` - Queue an asynchronous multi-model ensemble job
+- `POST /ensemble` - Queue an ensemble job. `kind=join` fuses members; `kind=deep` averages one model's weight sets and summarizes uncertainty
 - `GET /ensemble/methods` - List supported fusion methods (no retrain)
 - `GET /ensemble/status/{job_id}` - Ensemble job status and metrics
 - `GET /ensemble/logs/{job_id}` - Ensemble job logs
@@ -182,6 +182,11 @@ layout but are **gitignored**; they are indexed in `local_registry.json` while
 `deepprime__hek293t-pe2max__20260608__a1b2c3`. Override the path with
 `WEIGHTS_ROOT` only when mounting an external volume.
 
+List checkpoints with `peen weights` or `GET /weights`. Delete trained sets
+with `peen weights --model <name> --delete <id> [<id> ...]` or
+`POST /weights/delete`. Vendor and plugin sets are refused; remove those by
+pull request.
+
 On older checkouts where weights still sit under `vendor/models`, bootstrap once
 with `python -m pe_ensemble.models.migrate_weights`.
 
@@ -213,11 +218,51 @@ Active model plugins under `PLUGINS_ROOT` (default `<repo>/plugins`) are loaded 
 | `peen train` | Train a model (queued via device scheduler by default) |
 | `peen tune` | Optuna hyperparameter search (in-process by default; `--queue` for scheduler) |
 | `peen evaluate` | Benchmark a registered weight set |
-| `peen ensemble` | Fuse member predictions (`--combine mean`, `weighted_mean`, …) |
-| `peen models` / `weights` / `methods` / `devices` | Registry and device listings |
+| `peen ensemble` | Fuse members (`--kind join`) or quantify uncertainty (`--kind deep`) |
+| `peen design` | Rank pegRNAs with one weight set, a joined ensemble, or a deep ensemble |
+| `peen models` / `weights` / `methods` / `devices` | Registry and device listings. `peen weights --model <name> --delete <id> ...` removes trained checkpoints |
+| `peen plugins promote <name>` | Move an active plugin from `plugins/<name>/` to `vendor/plugins/<name>/` |
 | `peen jobs` / `logs` | Inspect queued or completed jobs |
 
-`python -m pe_ensemble.train_models` and `python -m pe_ensemble.tune_models` remain as thin shims.
+PE Hub’s Train / Benchmark / Ensemble pages can **Copy CLI** for the current form
+(same request builders as the HTTP API). The **Pipeline** canvas wires Model /
+Data / optional Tune / Train / Fine-tune / Ensemble / Evaluate blocks and exports
+a `peen` shell script (`weights_id` chaining; CV fold ports; join may mix
+architectures).
+
+### Deep ensembles
+
+`--kind join` (the default) fuses any members with `--combine` (mean, rank mean, and the rest). `--kind deep` is a deep ensemble: every member is a different registered weight set of the **same** model, usually separate training runs. The point prediction is their mean. Uncertainty is the sample standard deviation across members.
+
+Train each member with its own seed, then evaluate:
+
+```bash
+peen ensemble \
+  --kind deep \
+  --ensemble-name deepprime-seeds \
+  --member deepprime:seed-1 \
+  --member deepprime:seed-2 \
+  --member deepprime:seed-3 \
+  --dataset library2 \
+  --cell-line HEK293T \
+  --pe-system PE2max
+```
+
+The job result adds an `uncertainty` block: `mean_std`, `median_std`, Spearman correlation of absolute error with that standard deviation, and the fraction of rows whose absolute error falls within 1 or 2 standard deviations.
+
+The same members score pegRNA designs. Each returned design includes `uncertainty`:
+
+```bash
+peen design \
+  --mode ensemble \
+  --kind deep \
+  --design-policy optiprime \
+  --member deepprime:seed-1 \
+  --member deepprime:seed-2 \
+  --sequence 'ATGC(A/G)AAAA'
+```
+
+The web Ensemble and Design pages expose the same choice.
 
 ### Cluster / headless (in-process PE-DB)
 
@@ -326,7 +371,7 @@ peen train \
 Example OPED training with a smaller architecture:
 
 ```bash
-python -m pe_ensemble.train_models \
+peen train \
   --model oped \
   --dataset-name library2 \
   --dataset library2 \
@@ -342,7 +387,7 @@ freezes the backbone, and skips architecture flags). DeepPrime always fine-tunes
 member in the checkpoint together:
 
 ```bash
-python -m pe_ensemble.train_models \
+peen train \
   --model deepprime \
   --dataset-name library2 \
   --dataset library2 \

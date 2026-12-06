@@ -1,5 +1,17 @@
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoragePathsConfig {
+    #[serde(default)]
+    pub data_dir: Option<String>,
+    #[serde(default)]
+    pub weights_dir: Option<String>,
+    #[serde(default)]
+    pub experiments_dir: Option<String>,
+}
 
 #[derive(Debug, Clone)]
 pub struct AppPaths {
@@ -8,19 +20,99 @@ pub struct AppPaths {
     pub mamba_root_dir: PathBuf,
     pub datasets_dir: PathBuf,
     pub weights_dir: PathBuf,
+    pub experiments_dir: PathBuf,
     pub vendor_models_dir: PathBuf,
     pub bin_dir: PathBuf,
     pub python_bundle_dir: PathBuf,
     pub micromamba_bin: PathBuf,
 }
 
+fn non_empty_path(value: &Option<String>, fallback: PathBuf) -> PathBuf {
+    match value {
+        Some(raw) if !raw.trim().is_empty() => PathBuf::from(raw.trim()),
+        _ => fallback,
+    }
+}
+
+pub fn settings_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("desktop_settings.json")
+}
+
+pub fn read_storage_config(app_data_dir: &Path) -> StoragePathsConfig {
+    let path = settings_path(app_data_dir);
+    let raw = match std::fs::read_to_string(path) {
+        Ok(contents) => contents,
+        Err(_) => return StoragePathsConfig::default(),
+    };
+    serde_json::from_str(&raw).unwrap_or_default()
+}
+
+pub fn write_storage_config(
+    app_data_dir: &Path,
+    config: &StoragePathsConfig,
+) -> Result<(), String> {
+    std::fs::create_dir_all(app_data_dir)
+        .map_err(|e| format!("Failed to create app data directory: {e}"))?;
+    let serialized = serde_json::to_string_pretty(config)
+        .map_err(|e| format!("Failed to serialize desktop settings: {e}"))?;
+    std::fs::write(settings_path(app_data_dir), serialized)
+        .map_err(|e| format!("Failed to write desktop settings: {e}"))
+}
+
+pub fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    if !src.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dst)
+        .map_err(|e| format!("Failed to create destination {}: {e}", dst.display()))?;
+
+    let src_canon = std::fs::canonicalize(src).unwrap_or_else(|_| src.to_path_buf());
+    let dst_canon = std::fs::canonicalize(dst).unwrap_or_else(|_| dst.to_path_buf());
+    if src_canon == dst_canon {
+        return Ok(());
+    }
+    if dst_canon.starts_with(&src_canon) {
+        return Err(format!(
+            "Cannot copy {} into its own subdirectory {}",
+            src.display(),
+            dst.display()
+        ));
+    }
+
+    let entries = std::fs::read_dir(src)
+        .map_err(|e| format!("Failed to read directory {}: {e}", src.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed to read directory entry: {e}"))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|e| format!("Failed to inspect {}: {e}", entry.path().display()))?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else if file_type.is_file() {
+            std::fs::copy(&src_path, &dst_path).map_err(|e| {
+                format!(
+                    "Failed to copy {} to {}: {e}",
+                    src_path.display(),
+                    dst_path.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
 impl AppPaths {
     pub fn resolve(app: &AppHandle) -> Result<Self, String> {
         let app_data_dir = resolve_app_data_dir()?;
+        let stored = read_storage_config(&app_data_dir);
         let env_dir = app_data_dir.join("env");
         let mamba_root_dir = app_data_dir.join("micromamba");
-        let datasets_dir = app_data_dir.join("datasets");
-        let weights_dir = app_data_dir.join("weights");
+        let datasets_dir = non_empty_path(&stored.data_dir, app_data_dir.join("datasets"));
+        let weights_dir = non_empty_path(&stored.weights_dir, app_data_dir.join("weights"));
+        let experiments_dir =
+            non_empty_path(&stored.experiments_dir, app_data_dir.join("experiments"));
         let vendor_models_dir = app_data_dir.join("vendor").join("models");
         let bin_dir = app_data_dir.join("bin");
 
@@ -43,6 +135,7 @@ impl AppPaths {
             mamba_root_dir,
             datasets_dir,
             weights_dir,
+            experiments_dir,
             vendor_models_dir,
             bin_dir,
             python_bundle_dir,

@@ -40,6 +40,41 @@ export function connectedDataNode(
   return data?.kind === 'data' ? data : undefined
 }
 
+/** Resolve the Model architecture connected to a node's ``model`` input port. */
+export function connectedModelName(
+  nodeId: string,
+  nodes: Node[],
+  edges: Edge[]
+): string | undefined {
+  const edge = edges.find((item) => item.target === nodeId && item.targetHandle === 'model')
+  if (!edge) return undefined
+  const source = nodes.find((item) => item.id === edge.source)
+  const data = nodeData(source)
+  return data?.kind === 'model' ? data.modelName : undefined
+}
+
+/** Resolve downstream Train / Fine-tune blocks connected to a Tune block's ``hparams`` output. */
+export function connectedTrainOptimizers(
+  tuneNodeId: string,
+  nodes: Node[],
+  edges: Edge[]
+): Array<{ nodeId: string; label: string; optimizer: string }> {
+  const result: Array<{ nodeId: string; label: string; optimizer: string }> = []
+  for (const edge of edges) {
+    if (edge.source !== tuneNodeId) continue
+    if (edge.sourceHandle !== 'hparams' && edge.targetHandle !== 'hparams') continue
+    const target = nodes.find((item) => item.id === edge.target)
+    const data = nodeData(target)
+    if (!target || !data || (data.kind !== 'train' && data.kind !== 'fine_tune')) continue
+    result.push({
+      nodeId: target.id,
+      label: data.label,
+      optimizer: data.optimizer || 'adam',
+    })
+  }
+  return result
+}
+
 export function expectedWeightHandles(
   nodeId: string,
   nodes: Node[],

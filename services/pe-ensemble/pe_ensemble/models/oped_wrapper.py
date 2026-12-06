@@ -14,6 +14,8 @@ import lightning.pytorch as pl  # type: ignore[reportMissingImports]
 from .vendor_path import resolve_vendor_models_path
 from . import weights_registry
 from pe_common.model_interface import BasePEModel
+from pe_common.tunable import TunableParamSpec, tunable_categorical, tunable_float
+from pe_ensemble.training.optimizers import build_torch_optimizer
 from pe_common.constants import DEVICE, DATA_ROOT
 from pe_common.sequence_utils import (
     reverse_complement,
@@ -106,10 +108,11 @@ class _OPEDLightningRegressor(pl.LightningModule):
         return loss
 
     def configure_optimizers(self) -> Any:
-        optimizer = torch.optim.Adam(
+        optimizer = build_torch_optimizer(
             self.model.parameters(),
-            lr=float(self.hparams_map.get("lr", 3e-4)),
-            weight_decay=float(self.hparams_map.get("weight_decay", 0.0)),
+            self.hparams_map,
+            default_lr=3e-4,
+            default_weight_decay=0.0,
         )
         scheduler = build_lr_scheduler(
             optimizer,
@@ -123,6 +126,56 @@ class _OPEDLightningRegressor(pl.LightningModule):
 
 class OPEDModelWrapper(BasePEModel):
     """Wrapper for OPED (Order-based Prediction of Editing outcomes and Deletion) model"""
+
+    @classmethod
+    def tunable_parameters(cls) -> List[TunableParamSpec]:
+        return [
+            tunable_categorical(
+                "batch_size",
+                "Batch size",
+                default_choices=(64, 128, 256),
+                allowed_choices=(16, 32, 64, 128, 256, 512),
+                description="Mini-batch size during training",
+            ),
+            tunable_categorical(
+                "embedding_size",
+                "Embedding size",
+                default_choices=(32, 64, 128),
+                allowed_choices=(16, 32, 64, 128, 256),
+                description="Transformer token embedding dimension",
+            ),
+            tunable_categorical(
+                "ffn_dim",
+                "FFN dim",
+                default_choices=(1024, 2048),
+                allowed_choices=(256, 512, 1024, 2048, 4096),
+                description="Feed-forward hidden width per branch",
+            ),
+            tunable_categorical(
+                "encoder_layers",
+                "Encoder layers",
+                default_choices=(4, 6),
+                allowed_choices=(2, 3, 4, 6, 8),
+                description="Number of transformer encoder layers per branch",
+            ),
+            tunable_categorical(
+                "nhead",
+                "Attention heads",
+                default_choices=(4, 8),
+                allowed_choices=(2, 4, 8, 16),
+                description="Number of multi-head attention heads (must divide embedding size)",
+            ),
+            tunable_float(
+                "dropout",
+                "Dropout",
+                default_low=0.05,
+                default_high=0.3,
+                min_limit=0.0,
+                max_limit=0.6,
+                step=0.01,
+                description="Dropout probability across transformer layers",
+            ),
+        ]
 
     # OPED ships its trained weights inside the vendor submodule. We load the
     # state_dict variant (decoupled from the PyTorch version), never the legacy

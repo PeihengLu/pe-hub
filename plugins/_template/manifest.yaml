@@ -33,6 +33,8 @@ model:
       type: float
       default: 0.001
 
+# distribution: plugin   # default. Set to vendor only in a pull request that ships the bundle.
+
 weights:
   - id: base
     notes: "Optional shipped pretrained weights"

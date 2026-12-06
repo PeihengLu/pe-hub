@@ -1,7 +1,7 @@
 """Shared ensemble request/response schemas."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pe_common.filter_params import CatalogFilterBody
@@ -11,6 +11,7 @@ from ..training.schemas import JobStatus, SplitQueryParams
 from .combine import COMBINE_METHODS, CombineMethod
 
 EnsembleJobStatus = JobStatus
+EnsembleKind = Literal["join", "deep"]
 
 
 class EnsembleMember(BaseModel):
@@ -25,10 +26,27 @@ class EnsembleMember(BaseModel):
     )
 
 
+def validate_deep_ensemble_members(members: Sequence[EnsembleMember], combine: str) -> None:
+    """Deep ensembles are repeated runs of one model, averaged at score time."""
+    names = {member.model_name.strip().lower() for member in members}
+    if len(names) != 1:
+        raise ValueError(
+            "A deep ensemble uses one model. Every member must share that model name."
+        )
+    weight_ids = [member.weights.strip() for member in members]
+    if len(set(weight_ids)) != len(weight_ids):
+        raise ValueError("Each deep-ensemble member needs a distinct weight set.")
+    if combine != "mean":
+        raise ValueError(
+            "A deep ensemble reports the mean of its members. Set combine to 'mean'."
+        )
+
+
 class EnsembleRequest(CatalogFilterBody):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     ensemble_name: str = Field(..., min_length=1)
+    kind: EnsembleKind = "join"
     combine: CombineMethod = "mean"
     combine_options: Dict[str, Any] = Field(default_factory=dict)
     members: List[EnsembleMember] = Field(..., min_length=2)
@@ -58,6 +76,9 @@ class EnsembleRequest(CatalogFilterBody):
     def _validate_members(self) -> "EnsembleRequest":
         if len(self.members) < 2:
             raise ValueError("At least two ensemble members are required")
+        if self.kind == "deep":
+            validate_deep_ensemble_members(self.members, self.combine)
+            return self
         if self.combine == "weighted_mean":
             explicit = [member.member_weight for member in self.members]
             if any(weight is None for weight in explicit):
@@ -73,6 +94,7 @@ class EnsembleJobSummary(BaseModel):
     job_id: str
     status: EnsembleJobStatus
     ensemble_name: str
+    kind: EnsembleKind = "join"
     combine: CombineMethod
     member_count: int
     created_at: str

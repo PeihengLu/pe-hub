@@ -28,6 +28,52 @@ export interface ModelsListResponse {
   count: number
 }
 
+export type TunableParamKind = 'float' | 'int' | 'categorical'
+export type TunableParamSource = 'model' | 'optimizer'
+
+export interface TunableParamSpec {
+  name: string
+  label: string
+  kind: TunableParamKind
+  source: TunableParamSource
+  description?: string
+  default_low?: number
+  default_high?: number
+  min_limit?: number
+  max_limit?: number
+  log?: boolean
+  step?: number
+  default_choices?: Array<number | string>
+  allowed_choices?: Array<number | string>
+}
+
+export interface TunableParamOverride {
+  enabled: boolean
+  low?: number
+  high?: number
+  log?: boolean
+  choices?: Array<number | string>
+}
+
+export interface OptimizerInfo {
+  name: string
+  display_name: string
+  description: string
+  tunable_parameters: TunableParamSpec[]
+}
+
+export interface OptimizersListResponse {
+  optimizers: OptimizerInfo[]
+  count: number
+}
+
+export interface TunableParametersResponse {
+  model: string | null
+  optimizer: string | null
+  model_parameters: TunableParamSpec[]
+  optimizer_parameters: TunableParamSpec[]
+}
+
 export interface WeightSet {
   id: string
   model: string
@@ -573,6 +619,14 @@ function buildPluginUploadFormData(payload: PluginUploadPayload): FormData {
 export const api = {
   healthCheck: () => apiClient.get('/health'),
   listModels: () => apiClient.get<ModelsListResponse>('/models'),
+  listOptimizers: () => apiClient.get<OptimizersListResponse>('/optimizers'),
+  getTunableParameters: (params: { model?: string; optimizer?: string }) =>
+    apiClient.get<TunableParametersResponse>('/tune/parameters', {
+      params: {
+        ...(params.model ? { model: params.model } : {}),
+        ...(params.optimizer ? { optimizer: params.optimizer } : {}),
+      },
+    }),
   listDevices: () => apiClient.get<DevicesListResponse>('/devices'),
   listTrainingDevices: () => apiClient.get<ComputeDevicesResponse>('/train/devices'),
   listBenchmarkDevices: () => apiClient.get<ComputeDevicesResponse>('/evaluate/devices'),

@@ -182,6 +182,10 @@ def extract_validation_metric(model_name: str, train_payload: Mapping[str, Any])
             return cv_loss
         return float("nan")
 
+    if name == "pe_uncert":
+        value = _finite_float(result.get("val_spearman"))
+        return value if value is not None else float("nan")
+
     return float("nan")
 
 

@@ -52,6 +52,7 @@ class DatasheetRead(BaseModel):
     pe_system: str
     scaffold_id: int
     num_samples: int
+    harvest_time_hours: Optional[float] = None
     updated_at: Optional[datetime] = None
     study_name: Optional[str] = None
     dataset_name: Optional[str] = None

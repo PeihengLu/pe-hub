@@ -46,6 +46,23 @@ def _migrate_dataset_catalog_columns(engine: Engine) -> None:
                 connection.execute(text(f"ALTER TABLE dataset ADD COLUMN {name} {column_type}"))
 
 
+def _migrate_datasheet_catalog_columns(engine: Engine) -> None:
+    """Add datasheet metadata columns when upgrading an existing SQLite catalog."""
+    if not engine.dialect.name == "sqlite":
+        return
+    inspector = inspect(engine)
+    if "datasheet" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("datasheet")}
+    additions = [
+        ("harvest_time_hours", "FLOAT"),
+    ]
+    with engine.begin() as connection:
+        for name, column_type in additions:
+            if name not in existing:
+                connection.execute(text(f"ALTER TABLE datasheet ADD COLUMN {name} {column_type}"))
+
+
 def _upsert_scaffolds(session: Session) -> None:
     for scaffold in PEGRNA_SCAFFOLDS:
         existing = session.get(Scaffold, scaffold.scaffold_id)
@@ -159,7 +176,9 @@ def init_catalog() -> None:
     populate ``Datasheet`` rows. Those happen later in ``initialize_database()``.
     """
     init_db()
-    _migrate_dataset_catalog_columns(get_engine())
+    engine = get_engine()
+    _migrate_dataset_catalog_columns(engine)
+    _migrate_datasheet_catalog_columns(engine)
     with get_session() as session:
         _upsert_scaffolds(session)
         _migrate_legacy_scaffolds(session)

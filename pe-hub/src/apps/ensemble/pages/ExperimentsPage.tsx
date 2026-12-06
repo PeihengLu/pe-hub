@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Download, FolderOpen, RefreshCw, Settings } from 'lucide-react'
 import Card from '@components/Card'
+import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
 import ExperimentFigures from '@apps/ensemble/components/ExperimentFigures'
 import ExperimentRunTable from '@apps/ensemble/components/ExperimentRunTable'
+import { useDesktopContext } from '@components/DesktopSetupGate'
+import { listSyncedBenchmarks, openExperimentsDir } from '@config/desktop'
 import {
   ARC_PROTOCOL,
   CONDITIONS,
@@ -19,6 +23,14 @@ import {
   loadSavedDesigns,
   type SavedDesign,
 } from '@apps/ensemble/experiments/storage'
+import {
+  buildBenchmarkRsyncCommand,
+  buildBenchmarkRunScript,
+  downloadTextFile,
+  parseSyncedBenchmarkFile,
+  slugifyBenchmarkName,
+  type BenchmarkRunMode,
+} from '@apps/ensemble/utils/benchmarkScript'
 
 const ARC_ID = 'arc-scratch-holdout3'
 const DRAFT_ID = 'draft'
@@ -44,6 +56,7 @@ function designToSpec(design: SavedDesign): ExperimentSpec {
 }
 
 export default function ExperimentsPage() {
+  const { isDesktop, status: desktopStatus, openSettings } = useDesktopContext()
   const [name, setName] = useState('')
   const [modelIds, setModelIds] = useState<string[]>([...SCRATCH_MODEL_IDS])
   const [conditionIds, setConditionIds] = useState<string[]>(
@@ -51,9 +64,42 @@ export default function ExperimentsPage() {
   )
   const [protocol, setProtocol] = useState<ProtocolSpec>(arcProtocolCopy)
   const [saved, setSaved] = useState<SavedDesign[]>(() => loadSavedDesigns())
+  const [syncedSpecs, setSyncedSpecs] = useState<ExperimentSpec[]>([])
+  const [syncLoading, setSyncLoading] = useState(false)
+  const [syncError, setSyncError] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([ARC_ID])
   const [inspectId, setInspectId] = useState(ARC_ID)
   const [notice, setNotice] = useState<string | null>(null)
+
+  const [runMode, setRunMode] = useState<BenchmarkRunMode>('local')
+  const [manualExperimentsDir, setManualExperimentsDir] = useState('./experiments')
+  const [remoteHost, setRemoteHost] = useState('user@htc-login.arc.ox.ac.uk')
+  const [remoteResultsDir, setRemoteResultsDir] = useState('')
+
+  const experimentsDir = isDesktop
+    ? desktopStatus?.experimentsDir || manualExperimentsDir
+    : manualExperimentsDir
+
+  const loadSyncedResults = useCallback(async () => {
+    if (!isDesktop) return
+    setSyncLoading(true)
+    setSyncError(null)
+    try {
+      const files = await listSyncedBenchmarks()
+      const parsed = files
+        .map(parseSyncedBenchmarkFile)
+        .filter((spec): spec is ExperimentSpec => spec !== null)
+      setSyncedSpecs(parsed)
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setSyncLoading(false)
+    }
+  }, [isDesktop])
+
+  useEffect(() => {
+    void loadSyncedResults()
+  }, [loadSyncedResults, desktopStatus?.experimentsDir])
 
   useEffect(() => {
     localStorage.setItem(DESIGN_STORAGE_KEY, JSON.stringify(saved))
@@ -72,14 +118,55 @@ export default function ExperimentsPage() {
   )
 
   const savedSpecs = useMemo(() => saved.map(designToSpec), [saved])
-  const recorded = useMemo(() => [RECORDED_SPEC, ...savedSpecs], [savedSpecs])
+  const recorded = useMemo(
+    () => [RECORDED_SPEC, ...syncedSpecs, ...savedSpecs],
+    [syncedSpecs, savedSpecs]
+  )
   const inspected =
-    [RECORDED_SPEC, draft, ...savedSpecs].find((spec) => spec.id === inspectId) ?? RECORDED_SPEC
+    [RECORDED_SPEC, draft, ...syncedSpecs, ...savedSpecs].find(
+      (spec) => spec.id === inspectId
+    ) ?? RECORDED_SPEC
   const plotted = recorded.filter((spec) => selectedIds.includes(spec.id))
   const groups = conditionGroups(CONDITIONS.map((condition) => condition.id))
   const jobs =
     modelIds.length * conditionIds.length * Math.max(0, Math.round(protocol.nSeeds))
   const splitOk = splitSumsToOne(protocol)
+  const canExportScript = modelIds.length > 0 && conditionIds.length > 0 && splitOk
+
+  const scriptText = useMemo(
+    () =>
+      buildBenchmarkRunScript({
+        name: name.trim() || 'custom-benchmark',
+        modelIds,
+        conditionIds,
+        protocol,
+        mode: runMode,
+        experimentsDir,
+        remoteHost,
+        remoteResultsDir: remoteResultsDir.trim() || undefined,
+      }),
+    [
+      name,
+      modelIds,
+      conditionIds,
+      protocol,
+      runMode,
+      experimentsDir,
+      remoteHost,
+      remoteResultsDir,
+    ]
+  )
+
+  const rsyncCommand = useMemo(
+    () =>
+      buildBenchmarkRsyncCommand({
+        name: name.trim() || 'custom-benchmark',
+        experimentsDir,
+        remoteHost,
+        remoteResultsDir: remoteResultsDir.trim() || undefined,
+      }),
+    [name, experimentsDir, remoteHost, remoteResultsDir]
+  )
 
   const setNumber = (key: keyof ProtocolSpec, value: number) => {
     if (!Number.isFinite(value)) return
@@ -116,24 +203,31 @@ export default function ExperimentsPage() {
     if (inspectId === id) setInspectId(ARC_ID)
   }
 
+  const handleDownloadScript = () => {
+    if (!canExportScript) return
+    const slug = slugifyBenchmarkName(name.trim() || 'custom-benchmark')
+    downloadTextFile(`${slug}_${runMode}.sh`, scriptText)
+  }
+
   return (
     <div className="space-y-6">
-      <Card title="Experiments">
+      <Card title="Benchmark">
         <p className="text-ink-muted">
           Compare models on one matrix: several models, the same datasheets, and one holdout
-          protocol. Each run records its conditions, the hyperparameters that were searched
-          or held fixed, and the test correlation.
+          protocol. Design large-scale benchmark scripts to run locally or on a cluster,
+          rsync results into your configured experiments directory, and inspect test
+          correlations and per-seed hyperparameters below.
         </p>
       </Card>
 
-      <Card title="Design">
+      <Card title="Design Large-Scale Benchmark">
         <div className="space-y-5">
           <label className="block text-sm text-ink-muted max-w-md">
             Name
             <input
               className={`${inputClass} mt-1`}
               value={name}
-              placeholder="New experiment"
+              placeholder="New benchmark"
               onChange={(event) => setName(event.target.value)}
             />
           </label>
@@ -291,6 +385,149 @@ export default function ExperimentsPage() {
             )}
           </fieldset>
 
+          <fieldset className="rounded-lg border border-line bg-canvas p-4 space-y-4">
+            <legend className="text-sm font-semibold text-ink px-1">
+              Execution &amp; Result Sync
+            </legend>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setRunMode('local')}
+                className={`px-3 py-1.5 rounded-lg border text-sm font-medium ${
+                  runMode === 'local'
+                    ? 'bg-primary-600 border-primary-600 text-header'
+                    : 'border-line-strong text-ink-muted hover:bg-surface'
+                }`}
+              >
+                Local machine
+              </button>
+              <button
+                type="button"
+                onClick={() => setRunMode('cluster')}
+                className={`px-3 py-1.5 rounded-lg border text-sm font-medium ${
+                  runMode === 'cluster'
+                    ? 'bg-primary-600 border-primary-600 text-header'
+                    : 'border-line-strong text-ink-muted hover:bg-surface'
+                }`}
+              >
+                Cluster (SLURM) + rsync
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-ink-muted">
+                  Experiments results directory (<code>EXPERIMENTS_ROOT</code>)
+                </span>
+                {isDesktop && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={openSettings}
+                      className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-raised"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      Change in Settings
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openExperimentsDir()}
+                      className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-raised"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      Open folder
+                    </button>
+                  </div>
+                )}
+              </div>
+              {isDesktop ? (
+                <div className="rounded-md border border-line bg-surface px-3 py-2 font-mono text-xs text-ink break-all">
+                  {experimentsDir}
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  className={`${inputClass} font-mono text-xs`}
+                  value={manualExperimentsDir}
+                  onChange={(event) => setManualExperimentsDir(event.target.value)}
+                  placeholder="./experiments"
+                />
+              )}
+            </div>
+
+            {runMode === 'cluster' && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="block text-xs text-ink-muted">
+                  Remote SSH host
+                  <input
+                    type="text"
+                    className={`${inputClass} mt-1 font-mono text-xs`}
+                    value={remoteHost}
+                    onChange={(event) => setRemoteHost(event.target.value)}
+                    placeholder="user@cluster.example.edu"
+                  />
+                </label>
+                <label className="block text-xs text-ink-muted">
+                  Remote results directory (optional)
+                  <input
+                    type="text"
+                    className={`${inputClass} mt-1 font-mono text-xs`}
+                    value={remoteResultsDir}
+                    onChange={(event) => setRemoteResultsDir(event.target.value)}
+                    placeholder={`$DATA/pe-hub/scripts/experiments/scratch-benchmark/results/${slugifyBenchmarkName(name || 'custom-benchmark')}`}
+                  />
+                </label>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-ink-muted">
+                Generated {runMode === 'local' ? 'local run' : 'cluster submission'} script
+              </div>
+              <pre className="max-h-52 overflow-auto rounded-md border border-line bg-surface p-3 font-mono text-xs text-ink">
+                {scriptText}
+              </pre>
+            </div>
+
+            {runMode === 'cluster' && (
+              <div className="space-y-2">
+                <div className="text-xs font-medium text-ink-muted">
+                  Rsync results back to PE Hub
+                </div>
+                <pre className="overflow-auto rounded-md border border-line bg-surface p-3 font-mono text-xs text-ink">
+                  {rsyncCommand}
+                </pre>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <CopyCliButton
+                getText={() => scriptText}
+                disabled={!canExportScript}
+                label="Copy script"
+                className="!w-auto text-sm py-2 px-3"
+              />
+              <button
+                type="button"
+                disabled={!canExportScript}
+                onClick={handleDownloadScript}
+                className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface hover:bg-surface-raised disabled:opacity-50 text-ink font-semibold py-2 px-3 text-sm"
+              >
+                <Download className="w-4 h-4" />
+                Download .sh
+              </button>
+              {runMode === 'cluster' && (
+                <CopyCliButton
+                  getText={() => rsyncCommand}
+                  disabled={!canExportScript}
+                  label="Copy rsync"
+                  className="!w-auto text-sm py-2 px-3"
+                />
+              )}
+            </div>
+          </fieldset>
+
           <p className="text-sm text-ink">
             {modelIds.length} models × {conditionIds.length} conditions ×{' '}
             {Math.round(protocol.nSeeds)} seeds = {jobs} runs.
@@ -327,12 +564,30 @@ export default function ExperimentsPage() {
 
       <Card title="Results">
         <div className="space-y-4">
-          <p className="text-sm text-ink-muted">
-            Choose which experiments to plot. from-scratch_holdout-3 is the finished matrix
-            (mean ± s.d. over three seeds). Click a cell to read that run's conditions and
-            hyperparameters. A saved design reuses those numbers only where the protocol and
-            the model match.
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <p className="text-sm text-ink-muted flex-1">
+              Choose which benchmarks to plot. <code>from-scratch_holdout-3</code> is the
+              finished reference matrix (mean ± s.d. over three seeds). Click a cell to read
+              that run's conditions and hyperparameters. Synced JSON/CSV results in your
+              experiments directory appear here automatically.
+            </p>
+            {isDesktop && (
+              <button
+                type="button"
+                disabled={syncLoading}
+                onClick={() => void loadSyncedResults()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncLoading ? 'animate-spin' : ''}`} />
+                Refresh synced
+              </button>
+            )}
+          </div>
+          {syncError && (
+            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">
+              {syncError}
+            </p>
+          )}
           <ul className="space-y-2">
             {recorded.map((spec) => (
               <li key={spec.id} className="flex flex-wrap items-center gap-3">
@@ -343,7 +598,14 @@ export default function ExperimentsPage() {
                     onChange={() => setSelectedIds((current) => toggleId(current, spec.id))}
                   />
                   {spec.name}
-                  {spec.source === 'saved' && <span className="text-ink-faint">saved</span>}
+                  {spec.source === 'saved' && (
+                    <span className="text-xs text-ink-faint">saved</span>
+                  )}
+                  {spec.source === 'synced' && (
+                    <span className="inline-flex rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">
+                      synced
+                    </span>
+                  )}
                 </label>
                 {spec.source === 'saved' && (
                   <button
@@ -359,7 +621,7 @@ export default function ExperimentsPage() {
           </ul>
           {plotted.length === 0 ? (
             <p className="text-sm text-ink-muted py-6 text-center">
-              Select an experiment to plot its test correlations.
+              Select a benchmark to plot its test correlations.
             </p>
           ) : (
             plotted.map((spec) => <ExperimentFigures key={spec.id} spec={spec} />)
@@ -370,19 +632,22 @@ export default function ExperimentsPage() {
       <Card title="Runs">
         <div className="space-y-4">
           <label className="block text-sm text-ink-muted max-w-md">
-            Experiment
+            Benchmark
             <select
               className={`${inputClass} mt-1`}
               value={inspected.id}
               onChange={(event) => setInspectId(event.target.value)}
             >
-              {[RECORDED_SPEC, ...(inspectId === DRAFT_ID ? [draft] : []), ...savedSpecs].map(
-                (spec) => (
-                  <option key={spec.id} value={spec.id}>
-                    {spec.source === 'draft' ? 'Current design' : spec.name}
-                  </option>
-                )
-              )}
+              {[
+                RECORDED_SPEC,
+                ...(inspectId === DRAFT_ID ? [draft] : []),
+                ...syncedSpecs,
+                ...savedSpecs,
+              ].map((spec) => (
+                <option key={spec.id} value={spec.id}>
+                  {spec.source === 'draft' ? 'Current design' : spec.name}
+                </option>
+              ))}
             </select>
           </label>
           <ExperimentRunTable spec={inspected} />

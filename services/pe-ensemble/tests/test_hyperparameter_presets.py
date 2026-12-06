@@ -273,6 +273,16 @@ def test_pridict2_search_space_omits_derived_architecture_knobs():
     assert "z_dim" not in suggested
 
 
+def test_pe_uncert_search_space_tunes_optimizer_not_epochs():
+    space = get_search_space("pe_uncert")
+    assert space.metric == "val_spearman"
+    assert space.direction == "maximize"
+    assert set(space.params) == {"lr", "weight_decay", "batch_size", "dropout"}
+    assert "epochs" not in space.params
+    assert "epochs" not in space.fixed
+    assert extract_validation_metric("pe_uncert", {"result": {"val_spearman": 0.4}}) == 0.4
+
+
 def test_epoch_budgets_are_not_in_search_space():
     for model, epoch_key in (
         ("deepprime", "epochs"),

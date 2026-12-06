@@ -72,7 +72,13 @@ def test_design_result_rows_sort_descending():
             "mut_sequence": ["A" * 40, "A" * 40],
         }
     )
-    rows = _design_result_rows(std, np.asarray([0.2, 0.9]))
+    rows = _design_result_rows(
+        std,
+        np.asarray([0.2, 0.9]),
+        uncertainty=np.asarray([0.05, 0.2]),
+    )
     assert [row["rank"] for row in rows] == [1, 2]
     assert rows[0]["score"] == pytest.approx(0.9)
+    assert rows[0]["uncertainty"] == pytest.approx(0.2)
+    assert rows[1]["uncertainty"] == pytest.approx(0.05)
     assert rows[0]["spacer"] == "C" * 20

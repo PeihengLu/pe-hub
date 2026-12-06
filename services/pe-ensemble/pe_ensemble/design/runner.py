@@ -17,6 +17,7 @@ from pe_common.model_interface import BasePEModel
 
 from ..ensemble.combine import combine_predictions
 from ..ensemble.schemas import EnsembleMember
+from ..ensemble.uncertainty import member_mean_and_std
 from ..models.model_factory import ModelFactory
 from ..models.registry import model_registry
 from ..training.config import is_supported_model, pe_db_url, use_pe_db_library
@@ -144,6 +145,7 @@ def _design_result_rows(
     scores: np.ndarray,
     *,
     member_scores: Optional[Dict[str, List[float]]] = None,
+    uncertainty: Optional[np.ndarray] = None,
 ) -> List[Dict[str, Any]]:
     order = np.argsort(-scores, kind="mergesort")
     rows: List[Dict[str, Any]] = []
@@ -177,6 +179,9 @@ def _design_result_rows(
             item["member_scores"] = {
                 label: float(values[int(index)]) for label, values in member_scores.items()
             }
+        if uncertainty is not None:
+            spread = float(uncertainty[int(index)])
+            item["uncertainty"] = spread if math.isfinite(spread) else None
         rows.append(item)
     return rows
 
@@ -232,6 +237,7 @@ def execute_design(
         }
 
     member_scores: Dict[str, List[float]] = {}
+    uncertainty: Optional[np.ndarray] = None
     if request.mode == "single":
         model_name = str(request.model_name).strip().lower()
         weights = str(request.weights).strip()
@@ -270,12 +276,16 @@ def execute_design(
             explicit = [member.member_weight for member in members]
             if all(weight is not None for weight in explicit):
                 combine_options["weights"] = [float(weight) for weight in explicit]
-        scores = combine_predictions(
-            matrix,
-            method=request.combine,
-            options=combine_options,
-        )
+        if request.ensemble_kind == "deep":
+            scores, uncertainty = member_mean_and_std(matrix)
+        else:
+            scores = combine_predictions(
+                matrix,
+                method=request.combine,
+                options=combine_options,
+            )
         scorer = {
+            "ensemble_kind": request.ensemble_kind,
             "combine": request.combine,
             "combine_options": combine_options,
             "members": [
@@ -297,11 +307,12 @@ def execute_design(
         qualified,
         scores,
         member_scores=member_scores or None,
+        uncertainty=uncertainty,
     )
     if request.top_k is not None:
         designs = designs[: int(request.top_k)]
 
-    return {
+    payload: Dict[str, Any] = {
         "design_policy": request.design_policy,
         "mode": request.mode,
         "scorer": scorer,
@@ -312,3 +323,6 @@ def execute_design(
         "device": resolved_device_id,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+    if request.mode == "ensemble":
+        payload["ensemble_kind"] = request.ensemble_kind
+    return payload

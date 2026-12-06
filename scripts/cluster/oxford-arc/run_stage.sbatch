@@ -53,6 +53,7 @@ if [[ "${STAGE_SCRIPT}" != /* ]]; then
     _resolved=""
     for _exp_dir in \
         "${PE_HUB_ROOT}/scripts/experiments/scratch-benchmark" \
+        "${PE_HUB_ROOT}/scripts/experiments/pe-uncert-benchmark" \
         "${PE_HUB_ROOT}/scripts/experiments/pridict2-reproduction"; do
         if [[ -f "${_exp_dir}/${STAGE_SCRIPT}" ]]; then
             _resolved="${_exp_dir}/${STAGE_SCRIPT}"

@@ -166,13 +166,13 @@ class ModelRegistry:
             for spec in self._specs.values()
         ]
 
-    def unregister(self, name: str) -> None:
+    def unregister(self, name: str, *, force: bool = False) -> None:
         key = name.strip().lower()
         existing = self._specs.get(key)
         if existing is None:
             return
-        if existing.source == "builtin":
-            raise ValueError(f"Cannot unregister built-in model '{key}'")
+        if existing.source == "builtin" or (existing.source == "vendor" and not force):
+            raise ValueError(f"Cannot unregister {existing.source} model '{key}'")
         del self._specs[key]
 
     def build_architecture(

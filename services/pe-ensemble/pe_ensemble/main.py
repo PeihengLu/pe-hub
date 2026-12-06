@@ -292,6 +292,45 @@ async def list_model_weights(model_name: str):
     return {"model": model_name.strip().lower(), "weights": entries, "count": len(entries)}
 
 
+@app.get("/weights")
+async def list_weights(model: Optional[str] = Query(None)):
+    """List on-disk weight sets, optionally for one model."""
+    try:
+        entries = library.list_registered_weights(model)
+    except PeEnsembleLibraryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"weights": entries, "count": len(entries)}
+
+
+@app.delete("/models/{model_name}/weights/{weight_id}")
+async def delete_model_weight(model_name: str, weight_id: str):
+    """Delete a trained weight set. Vendor and plugin weights are refused."""
+    try:
+        return library.delete_weight(model_name, weight_id)
+    except PeEnsembleLibraryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class WeightDeleteItem(BaseModel):
+    model: str
+    id: str
+
+
+class DeleteWeightsRequest(BaseModel):
+    weights: List[WeightDeleteItem] = Field(min_length=1)
+
+
+@app.post("/weights/delete")
+async def delete_weights(request: DeleteWeightsRequest):
+    """Delete trained weight sets. Vendor and plugin weights in the batch are refused."""
+    try:
+        return library.delete_weights(
+            [{"model": item.model, "id": item.id} for item in request.weights]
+        )
+    except PeEnsembleLibraryError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/predict")
 async def predict(request: PredictionRequest):
     """Get predictions from a model"""
@@ -433,6 +472,31 @@ async def get_tuning_logs(
 @app.get("/tune/devices")
 async def tuning_device_status():
     return _http_device_queues()
+
+
+@app.get("/optimizers")
+async def list_optimizers_endpoint():
+    """List supported training optimizers and their uniform tunable parameter specs."""
+    from .training.optimizers import list_optimizers
+
+    optimizers = list_optimizers()
+    return {"optimizers": optimizers, "count": len(optimizers)}
+
+
+@app.get("/tune/parameters")
+async def get_tunable_parameters(
+    model: Optional[str] = Query(None, description="Model name to query tunable parameters for"),
+    optimizer: Optional[str] = Query(
+        None, description="Optimizer name to query tunable parameters for"
+    ),
+):
+    """Return uniform tunable parameter descriptors for a model and/or optimizer."""
+    from .training.search_spaces import describe_tunable_parameters
+
+    try:
+        return describe_tunable_parameters(model_name=model, optimizer_name=optimizer)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/evaluate")
@@ -724,6 +788,21 @@ async def cancel_plugin_validation_job(name: str, job_id: str):
         "accepted": accepted,
         "status": manifest.get("status"),
     }
+
+
+@app.post("/models/plugins/{name}/promote")
+async def promote_plugin_bundle_endpoint(name: str):
+    """Mark an active plugin as a vendor model. The directory stays in plugins/."""
+    from pe_common.plugins import PluginError
+
+    from .plugins.manager import promote_plugin_bundle
+
+    try:
+        return await asyncio.to_thread(promote_plugin_bundle, name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PluginError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.post("/models/plugins/{name}/activate")

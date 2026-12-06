@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from pe_common.constants import PROJECT_ROOT
 from pe_common.plugin_validation import validate_plugin_directory
 from pe_common.plugins import (
     BUILTIN_FORMAT_NAMES,
@@ -24,8 +25,10 @@ from pe_common.plugins import (
     plugin_status,
     plugins_root,
     read_plugin_state,
+    set_manifest_distribution,
     set_plugin_pending,
     validate_plugin_name,
+    vendor_plugins_root,
     write_validation_report,
 )
 
@@ -39,8 +42,19 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 
 def _plugin_dir(name: str) -> Path:
+    """Resolve a plugin. A shipped bundle wins over a local copy of the same name."""
     key = validate_plugin_name(name)
+    shipped = vendor_plugins_root() / key
+    if shipped.is_dir() and find_manifest_path(shipped) is not None:
+        return shipped
     return plugins_root() / key
+
+
+def _relative_plugin_dir(plugin_dir: Path) -> str:
+    try:
+        return plugin_dir.resolve().relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        return str(plugin_dir)
 
 
 def _parse_csv_list(value: Optional[str]) -> List[str]:
@@ -76,11 +90,13 @@ def _summary_from_dir(plugin_dir: Path) -> Dict[str, Any]:
     manifest_path = find_manifest_path(plugin_dir)
     version = ""
     display_name = plugin_dir.name
+    distribution = "plugin"
     if manifest_path is not None:
         try:
             manifest = load_manifest(plugin_dir)
             version = manifest.version
             display_name = manifest.display_name
+            distribution = manifest.distribution
         except PluginError:
             pass
     checks = report.get("checks") or []
@@ -89,6 +105,7 @@ def _summary_from_dir(plugin_dir: Path) -> Dict[str, Any]:
         "status": state.get("status", "pending"),
         "version": version,
         "display_name": display_name,
+        "distribution": distribution,
         "updated_at": state.get("updated_at"),
         "validation_passed": report.get("passed"),
         "validated_at": report.get("validated_at"),
@@ -112,19 +129,35 @@ def get_plugin(name: str) -> Dict[str, Any]:
     state = read_plugin_state(plugin_dir)
     manifest_path = find_manifest_path(plugin_dir)
     manifest_raw: Dict[str, Any] = {}
+    distribution = "plugin"
     if manifest_path is not None:
         manifest = load_manifest(plugin_dir)
         manifest_raw = dict(manifest.raw)
+        distribution = manifest.distribution
     log_path = plugin_dir / VALIDATION_LOG_FILENAME
     return {
         "name": plugin_dir.name,
         "status": state.get("status", "pending"),
+        "distribution": distribution,
         "updated_at": state.get("updated_at"),
         "file_hashes": state.get("file_hashes"),
         "manifest": manifest_raw,
         "validation_report": state.get("validation_report"),
         "validation_log_exists": log_path.is_file(),
     }
+
+
+def _vendor_plugin_or_none(plugin_dir: Path):
+    """Return the manifest when this directory is a shipped vendor model."""
+    if find_manifest_path(plugin_dir) is None:
+        return None
+    try:
+        manifest = load_manifest(plugin_dir)
+    except PluginError:
+        return None
+    if manifest.distribution == "vendor":
+        return manifest
+    return None
 
 
 def _assert_upload_size(data: bytes, label: str) -> None:
@@ -297,6 +330,7 @@ def upload_plugin_bundle(
     staging_dir: Optional[Path] = None
     content_root: Optional[Path] = None
     plugin_dir: Optional[Path] = None
+    created_here = False
 
     try:
         if bundle_zip_bytes is not None:
@@ -334,8 +368,20 @@ def upload_plugin_bundle(
         plugin_dir = plugins_root() / key
         root = plugins_root()
         root.mkdir(parents=True, exist_ok=True)
+        shipped = vendor_plugins_root() / key
+        if shipped.is_dir() and find_manifest_path(shipped) is not None:
+            raise PluginError(
+                f"Plugin '{key}' is a vendor model shipped with the repository. "
+                "Update it by pull request instead of uploading over it."
+            )
 
         if plugin_dir.is_dir():
+            existing = _vendor_plugin_or_none(plugin_dir)
+            if existing is not None:
+                raise PluginError(
+                    f"Plugin '{key}' is a vendor model shipped with the repository. "
+                    "Update it by pull request instead of uploading over it."
+                )
             status = plugin_status(plugin_dir)
             if status == "active" and not replace_existing:
                 raise PluginError(
@@ -348,6 +394,7 @@ def upload_plugin_bundle(
             shutil.rmtree(plugin_dir)
 
         plugin_dir.mkdir(parents=True, exist_ok=False)
+        created_here = True
 
         if content_root is not None:
             _copy_plugin_contents(content_root, plugin_dir)
@@ -400,7 +447,7 @@ def upload_plugin_bundle(
             "message": "Plugin uploaded as pending",
         }
     except Exception:
-        if plugin_dir is not None and plugin_dir.is_dir():
+        if created_here and plugin_dir is not None and plugin_dir.is_dir():
             shutil.rmtree(plugin_dir, ignore_errors=True)
         raise
     finally:
@@ -561,10 +608,78 @@ def activate_plugin_bundle(name: str) -> Dict[str, Any]:
     }
 
 
+def promote_plugin_bundle(name: str) -> Dict[str, Any]:
+    """Move an active local plugin into ``vendor/plugins/``.
+
+    ``plugins/`` stays the upload workspace. ``vendor/models/`` stays the
+    upstream checkout for the built-in models. Shipped plugins are a third
+    directory so they can be committed without mixing with local uploads.
+    """
+    key = validate_plugin_name(name)
+    local = plugins_root() / key
+    shipped_root = vendor_plugins_root()
+    shipped = shipped_root / key
+    local_bundle = local.is_dir() and find_manifest_path(local) is not None
+    shipped_bundle = shipped.is_dir() and find_manifest_path(shipped) is not None
+
+    if shipped_bundle and not local_bundle:
+        relative = _relative_plugin_dir(shipped)
+        return {
+            "name": key,
+            "distribution": "vendor",
+            "directory": relative,
+            "already_vendor": True,
+            "message": (
+                f"{relative} is already a vendor model. "
+                "Commit that directory in a pull request to ship it."
+            ),
+        }
+    if not local_bundle:
+        raise FileNotFoundError(f"Plugin not found: {name}")
+    if plugin_status(local) != "active":
+        raise PluginError("Activate the plugin before making it a vendor model.")
+    if shipped.exists():
+        raise PluginError(
+            f"vendor/plugins/{key} already exists. "
+            "Update that shipped model by pull request."
+        )
+
+    shipped_root.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(local), str(shipped))
+    set_manifest_distribution(shipped, "vendor")
+    activate_plugin(shipped)
+    loaded = reload_active_plugins()
+    pe_db_result: Dict[str, Any] = {}
+    try:
+        pe_db_result = notify_pe_db_plugin_reload()
+    except PluginError as exc:
+        logger.warning("PE-DB plugin reload failed after promote: %s", exc)
+        pe_db_result = {"error": str(exc)}
+
+    relative = _relative_plugin_dir(shipped)
+    return {
+        "name": key,
+        "distribution": "vendor",
+        "directory": relative,
+        "already_vendor": False,
+        "ensemble_loaded": loaded,
+        "pe_db_reload": pe_db_result,
+        "message": (
+            f"Moved the model to {relative}. plugins/ stays the local workspace. "
+            "Commit that directory in a pull request to ship it."
+        ),
+    }
+
+
 def delete_plugin_bundle(name: str) -> Dict[str, Any]:
     plugin_dir = _plugin_dir(name)
     if not plugin_dir.is_dir():
         raise FileNotFoundError(f"Plugin not found: {name}")
+    if _vendor_plugin_or_none(plugin_dir) is not None:
+        raise PluginError(
+            f"Plugin '{plugin_dir.name}' is a vendor model shipped with the repository. "
+            "Remove it by pull request instead of deleting it here."
+        )
 
     status = plugin_status(plugin_dir)
     if status == "active":

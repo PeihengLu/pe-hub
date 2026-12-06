@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
   Controls,
@@ -16,24 +16,37 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { useQuery } from 'react-query'
-import { BookOpen, Download, Trash2 } from 'lucide-react'
+import { BookOpen, Check, Download, FolderOpen, RotateCcw, Settings, Trash2 } from 'lucide-react'
 import Card from '@components/Card'
 import ErrorAlert from '@components/ErrorAlert'
 import SelectMenu from '@components/SelectMenu'
 import LoadingSpinner from '@components/LoadingSpinner'
+import { useDesktopContext } from '@components/DesktopSetupGate'
+import { openExperimentsDir } from '@config/desktop'
 import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
 import DataBlockModal from '@apps/ensemble/components/pipeline/DataBlockModal'
 import { pipelineNodeTypes } from '@apps/ensemble/components/pipeline/PipelineNodes'
+import TunableParamsEditor from '@apps/ensemble/components/pipeline/TunableParamsEditor'
 import PipelineTutorialPage from '@apps/ensemble/pages/PipelineTutorialPage'
 import api from '@apps/ensemble/services/api'
 import {
   connectedDataNode,
+  connectedModelName,
+  connectedTrainOptimizers,
   isValidPipelineConnection,
 } from '@apps/ensemble/utils/pipelineConnections'
 import {
+  clearPipelineDraft,
+  loadPipelineDraft,
+  savePipelineDraft,
+} from '@apps/ensemble/utils/pipelineDraftStorage'
+import {
+  buildPipelineRsyncCommand,
   exportPipelineGraphShell,
   validatePipelineGraph,
+  type PipelineRunMode,
 } from '@apps/ensemble/utils/pipelineGraphExport'
+import { slugifyBenchmarkName } from '@apps/ensemble/utils/benchmarkScript'
 import {
   createNodeData,
   nodeKindLabel,
@@ -90,11 +103,32 @@ function PipelineCanvasInner({
 }: {
   onOpenTutorial: () => void
 }) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
+  const initialDraft = useMemo(() => loadPipelineDraft(), [])
+  const initialNodes = useMemo(
+    () => (initialDraft ? withFoldPorts(initialDraft.nodes, initialDraft.edges) : []),
+    [initialDraft]
+  )
+  const initialEdges = useMemo(() => initialDraft?.edges ?? [], [initialDraft])
+
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(initialNodes)
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(initialEdges)
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(
+    () => initialDraft?.updatedAt ?? null
+  )
+  const { isDesktop, status: desktopStatus, openSettings } = useDesktopContext()
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dataModalId, setDataModalId] = useState<string | null>(null)
+  const [runName, setRunName] = useState('pe-hub-pipeline')
+  const [runMode, setRunMode] = useState<PipelineRunMode>('local')
+  const [manualExperimentsDir, setManualExperimentsDir] = useState('./experiments')
+  const [remoteHost, setRemoteHost] = useState('user@htc-login.arc.ox.ac.uk')
+  const [remoteResultsDir, setRemoteResultsDir] = useState('')
+  const skipInitialSaveRef = useRef(true)
+
+  const experimentsDir = isDesktop
+    ? desktopStatus?.experimentsDir || manualExperimentsDir
+    : manualExperimentsDir
 
   const {
     data: models,
@@ -108,6 +142,10 @@ function PipelineCanvasInner({
     select: (response) => response.data,
   })
 
+  const { data: optimizers } = useQuery('ensemble-optimizers', () => api.listOptimizers(), {
+    select: (response) => response.data.optimizers,
+  })
+
   const selectedNode = useMemo(
     () => nodes.find((node) => node.id === selectedId) ?? null,
     [nodes, selectedId]
@@ -115,6 +153,52 @@ function PipelineCanvasInner({
   const selectedData = selectedNode
     ? asPipelineData(selectedNode.data)
     : undefined
+
+  const selectedTuneModel = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'tune') return undefined
+    return connectedModelName(selectedNode.id, nodes, edges)
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedTuneTrainTargets = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'tune') return []
+    return connectedTrainOptimizers(selectedNode.id, nodes, edges)
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedTuneOptimizer = selectedTuneTrainTargets[0]?.optimizer
+
+  const {
+    data: tunableParams,
+    isLoading: tunableParamsLoading,
+    isError: tunableParamsError,
+  } = useQuery(
+    ['tune-parameters', selectedTuneModel ?? null, selectedTuneOptimizer ?? null],
+    () =>
+      api.getTunableParameters({
+        model: selectedTuneModel,
+        optimizer: selectedTuneOptimizer,
+      }),
+    {
+      enabled:
+        selectedData?.kind === 'tune' &&
+        Boolean(selectedTuneModel || selectedTuneOptimizer),
+      select: (response) => response.data,
+    }
+  )
+
+  const optimizerOptions = useMemo(() => {
+    if (optimizers && optimizers.length > 0) {
+      return optimizers.map((item) => ({
+        value: item.name,
+        label: item.display_name,
+      }))
+    }
+    return [
+      { value: 'adam', label: 'Adam' },
+      { value: 'adamw', label: 'AdamW' },
+      { value: 'sgd', label: 'SGD' },
+      { value: 'rmsprop', label: 'RMSprop' },
+    ]
+  }, [optimizers])
 
   const dataModalNode = useMemo(() => {
     if (!dataModalId) return null
@@ -136,6 +220,30 @@ function PipelineCanvasInner({
       return changed ? next : prev
     })
   }, [edges, setNodes])
+
+  useEffect(() => {
+    if (skipInitialSaveRef.current) {
+      skipInitialSaveRef.current = false
+      return
+    }
+    if (nodes.length === 0 && edges.length === 0) {
+      clearPipelineDraft()
+      setDraftSavedAt(null)
+      return
+    }
+    const saved = savePipelineDraft(nodes, edges)
+    setDraftSavedAt(saved?.updatedAt ?? null)
+  }, [nodes, edges])
+
+  const clearDraft = () => {
+    setNodes([])
+    setEdges([])
+    setSelectedId(null)
+    setDataModalId(null)
+    setError(null)
+    clearPipelineDraft()
+    setDraftSavedAt(null)
+  }
 
   const onConnect = useCallback(
     (connection: Connection) => {
@@ -198,17 +306,35 @@ function PipelineCanvasInner({
       return ''
     }
     setError(null)
-    return exportPipelineGraphShell(nodes, edges)
+    return exportPipelineGraphShell(nodes, edges, {
+      runName,
+      mode: runMode,
+      experimentsDir,
+      remoteHost,
+      remoteResultsDir: remoteResultsDir.trim() || undefined,
+    })
   }
+
+  const pipelineRsyncCommand = useMemo(
+    () =>
+      buildPipelineRsyncCommand({
+        runName,
+        experimentsDir,
+        remoteHost,
+        remoteResultsDir: remoteResultsDir.trim() || undefined,
+      }),
+    [runName, experimentsDir, remoteHost, remoteResultsDir]
+  )
 
   const downloadScript = () => {
     const script = buildScript()
     if (!script) return
+    const slug = slugifyBenchmarkName(runName || 'pe-hub-pipeline')
     const blob = new Blob([script], { type: 'text/x-shellscript' })
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = 'pe-hub-pipeline.sh'
+    anchor.download = `${slug}_${runMode}.sh`
     anchor.click()
     URL.revokeObjectURL(url)
   }
@@ -231,18 +357,38 @@ function PipelineCanvasInner({
             per fold when the connected Data uses cross-validation. Ensemble merges members;
             Evaluate takes model + eval data + weights.
           </p>
-          <button
-            type="button"
-            onClick={onOpenTutorial}
-            className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-muted hover:bg-canvas shrink-0"
-          >
-            <BookOpen className="w-4 h-4" />
-            Block tutorial
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {draftSavedAt && nodes.length > 0 && (
+              <span
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-2 text-xs text-ink-faint"
+                title={`Last auto-saved ${new Date(draftSavedAt).toLocaleString()}`}
+              >
+                <Check className="w-3.5 h-3.5" />
+                Draft saved
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={nodes.length === 0 && edges.length === 0}
+              onClick={clearDraft}
+              className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-muted hover:bg-canvas disabled:opacity-50"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Clear draft
+            </button>
+            <button
+              type="button"
+              onClick={onOpenTutorial}
+              className="inline-flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium text-ink-muted hover:bg-canvas"
+            >
+              <BookOpen className="w-4 h-4" />
+              Block tutorial
+            </button>
+          </div>
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[14rem_minmax(0,1fr)_18rem] gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[14rem_minmax(0,1fr)_20rem] gap-4">
         <Card title="Blocks">
           <div className="space-y-2">
             {PALETTE.map((kind) => (
@@ -351,6 +497,20 @@ function PipelineCanvasInner({
                 </div>
               )}
 
+              {(selectedData.kind === 'train' || selectedData.kind === 'fine_tune') && (
+                <div>
+                  <label className="block text-sm font-medium text-ink-muted mb-1">
+                    Optimizer
+                  </label>
+                  <SelectMenu
+                    value={selectedData.optimizer || 'adam'}
+                    onChange={(value) => updateSelected({ optimizer: value })}
+                    aria-label="Optimizer"
+                    options={optimizerOptions}
+                  />
+                </div>
+              )}
+
               {selectedData.kind === 'tune' && (
                 <>
                   <div>
@@ -381,6 +541,110 @@ function PipelineCanvasInner({
                     />
                     Register best weights out
                   </label>
+
+                  <div className="space-y-2.5 pt-1 border-t border-line max-h-[22rem] overflow-y-auto pr-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-ink">Tunable parameters</span>
+                      {((selectedTuneModel &&
+                        Object.keys(selectedData.modelParamOverrides?.[selectedTuneModel] ?? {})
+                          .length > 0) ||
+                        (selectedTuneOptimizer &&
+                          Object.keys(
+                            selectedData.optimizerParamOverrides?.[selectedTuneOptimizer] ?? {}
+                          ).length > 0)) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const nextModelOverrides = {
+                              ...(selectedData.modelParamOverrides ?? {}),
+                            }
+                            const nextOptimizerOverrides = {
+                              ...(selectedData.optimizerParamOverrides ?? {}),
+                            }
+                            if (selectedTuneModel) delete nextModelOverrides[selectedTuneModel]
+                            if (selectedTuneOptimizer) {
+                              delete nextOptimizerOverrides[selectedTuneOptimizer]
+                            }
+                            updateSelected({
+                              modelParamOverrides: nextModelOverrides,
+                              optimizerParamOverrides: nextOptimizerOverrides,
+                            })
+                          }}
+                          className="text-[11px] text-ink-muted hover:text-ink underline"
+                        >
+                          Reset ranges
+                        </button>
+                      )}
+                    </div>
+
+                    {tunableParamsLoading ? (
+                      <p className="text-xs text-ink-faint">Loading tunable parameters…</p>
+                    ) : tunableParamsError ? (
+                      <p className="text-xs text-red-700">
+                        Could not load tunable parameters from pe-ensemble.
+                      </p>
+                    ) : (
+                      <>
+                        {!selectedTuneModel ? (
+                          <div className="rounded-lg border border-dashed border-line bg-canvas p-2.5 text-xs text-ink-faint">
+                            Connect a Model block to view and configure model tunable parameters.
+                          </div>
+                        ) : (
+                          <TunableParamsEditor
+                            title={`Model · ${selectedTuneModel}`}
+                            specs={tunableParams?.model_parameters ?? []}
+                            overrides={selectedData.modelParamOverrides?.[selectedTuneModel] ?? {}}
+                            onChange={(next) =>
+                              updateSelected({
+                                modelParamOverrides: {
+                                  ...(selectedData.modelParamOverrides ?? {}),
+                                  [selectedTuneModel]: next,
+                                },
+                              })
+                            }
+                            emptyMessage={`No tunable model parameters exposed for ${selectedTuneModel}.`}
+                          />
+                        )}
+
+                        {!selectedTuneOptimizer ? (
+                          <div className="rounded-lg border border-dashed border-line bg-canvas p-2.5 text-xs text-ink-faint">
+                            Connect a Train or Fine-tune block to configure optimizer tunable
+                            parameters.
+                          </div>
+                        ) : (
+                          <>
+                            {new Set(selectedTuneTrainTargets.map((item) => item.optimizer)).size >
+                              1 && (
+                              <p className="text-[11px] text-amber-700">
+                                Multiple connected Train blocks use different optimizers; showing{' '}
+                                {selectedTuneOptimizer} from {selectedTuneTrainTargets[0].label}.
+                              </p>
+                            )}
+                            <TunableParamsEditor
+                              title={`Optimizer · ${
+                                optimizerOptions.find((o) => o.value === selectedTuneOptimizer)
+                                  ?.label ?? selectedTuneOptimizer
+                              }`}
+                              subtitle={`From ${selectedTuneTrainTargets[0].label}`}
+                              specs={tunableParams?.optimizer_parameters ?? []}
+                              overrides={
+                                selectedData.optimizerParamOverrides?.[selectedTuneOptimizer] ?? {}
+                              }
+                              onChange={(next) =>
+                                updateSelected({
+                                  optimizerParamOverrides: {
+                                    ...(selectedData.optimizerParamOverrides ?? {}),
+                                    [selectedTuneOptimizer]: next,
+                                  },
+                                })
+                              }
+                              emptyMessage={`No tunable parameters exposed for ${selectedTuneOptimizer}.`}
+                            />
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </>
               )}
 
@@ -463,27 +727,150 @@ function PipelineCanvasInner({
       </div>
 
       <Card title="Export">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <CopyCliButton
-            label="Copy script"
-            disabled={nodes.length === 0}
-            getText={() => buildScript()}
-          />
-          <button
-            type="button"
-            disabled={nodes.length === 0}
-            onClick={downloadScript}
-            className="w-full border border-line hover:bg-surface-raised disabled:opacity-50 text-ink font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4" />
-            Download .sh
-          </button>
-        </div>
-        {error && (
-          <div className="mt-4">
-            <ErrorAlert message={error} onDismiss={() => setError(null)} />
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="block text-xs text-ink-muted">
+              Run name
+              <input
+                type="text"
+                value={runName}
+                onChange={(event) => setRunName(event.target.value)}
+                placeholder="pe-hub-pipeline"
+                className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink"
+              />
+            </label>
+            <div className="space-y-1">
+              <div className="text-xs text-ink-muted">Execution target</div>
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRunMode('local')}
+                  className={`px-3 py-1.5 rounded-lg border text-sm font-medium ${
+                    runMode === 'local'
+                      ? 'bg-primary-600 border-primary-600 text-header'
+                      : 'border-line-strong text-ink-muted hover:bg-canvas'
+                  }`}
+                >
+                  Local machine
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRunMode('cluster')}
+                  className={`px-3 py-1.5 rounded-lg border text-sm font-medium ${
+                    runMode === 'cluster'
+                      ? 'bg-primary-600 border-primary-600 text-header'
+                      : 'border-line-strong text-ink-muted hover:bg-canvas'
+                  }`}
+                >
+                  Cluster (SLURM) + rsync
+                </button>
+              </div>
+            </div>
           </div>
-        )}
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink-muted">
+                Experiments results directory (<code>EXPERIMENTS_ROOT</code>)
+              </span>
+              {isDesktop && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={openSettings}
+                    className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-raised"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    Change in Settings
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openExperimentsDir()}
+                    className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-raised"
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    Open folder
+                  </button>
+                </div>
+              )}
+            </div>
+            {isDesktop ? (
+              <div className="rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs text-ink break-all">
+                {experimentsDir}
+              </div>
+            ) : (
+              <input
+                type="text"
+                value={manualExperimentsDir}
+                onChange={(event) => setManualExperimentsDir(event.target.value)}
+                placeholder="./experiments"
+                className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 font-mono text-xs text-ink"
+              />
+            )}
+          </div>
+
+          {runMode === 'cluster' && (
+            <div className="space-y-3 rounded-lg border border-line bg-canvas p-3">
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="block text-xs text-ink-muted">
+                  Remote SSH host
+                  <input
+                    type="text"
+                    value={remoteHost}
+                    onChange={(event) => setRemoteHost(event.target.value)}
+                    placeholder="user@cluster.example.edu"
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 font-mono text-xs text-ink"
+                  />
+                </label>
+                <label className="block text-xs text-ink-muted">
+                  Remote results directory (optional)
+                  <input
+                    type="text"
+                    value={remoteResultsDir}
+                    onChange={(event) => setRemoteResultsDir(event.target.value)}
+                    placeholder={`$DATA/pe-hub/pipeline_logs/${slugifyBenchmarkName(runName || 'pe-hub-pipeline')}`}
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 font-mono text-xs text-ink"
+                  />
+                </label>
+              </div>
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-ink-muted">
+                  Rsync results back to PE Hub
+                </div>
+                <pre className="overflow-auto rounded-md border border-line bg-surface p-2.5 font-mono text-xs text-ink">
+                  {pipelineRsyncCommand}
+                </pre>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <CopyCliButton
+              label="Copy script"
+              disabled={nodes.length === 0}
+              getText={() => buildScript()}
+            />
+            <button
+              type="button"
+              disabled={nodes.length === 0}
+              onClick={downloadScript}
+              className="w-full border border-line hover:bg-surface-raised disabled:opacity-50 text-ink font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              Download .sh
+            </button>
+            {runMode === 'cluster' && (
+              <CopyCliButton
+                label="Copy rsync"
+                disabled={nodes.length === 0}
+                getText={() => pipelineRsyncCommand}
+              />
+            )}
+          </div>
+          {error && (
+            <ErrorAlert message={error} onDismiss={() => setError(null)} />
+          )}
+        </div>
       </Card>
 
       {dataModalNode && (

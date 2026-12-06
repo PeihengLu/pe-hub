@@ -85,6 +85,14 @@ def reset_pe_db_engine() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_vendor_plugins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep shipped-plugin discovery off the real vendor/plugins tree."""
+    root = tmp_path / "vendor-plugins"
+    root.mkdir(exist_ok=True)
+    monkeypatch.setenv("VENDOR_PLUGINS_ROOT", str(root))
+
+
+@pytest.fixture(autouse=True)
 def _reset_pe_db_engine_between_tests() -> None:
     """Prevent DATABASE_URL / DATA_ROOT leaks across pe-db tests."""
     reset_pe_db_engine()

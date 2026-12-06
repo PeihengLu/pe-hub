@@ -54,6 +54,12 @@ STUDY_REGISTRY: tuple[StudyRecord, ...] = (
         publication_date=date(2019, 10, 21),
         authors="Anzalone et al.",
     ),
+    StudyRecord(
+        key="fei",
+        display_name="Fei 2025",
+        publication_date=date(2025, 1, 2),
+        authors="Fei et al.",
+    ),
 )
 
 _DEEPPE_HT_DESCRIPTION = (
@@ -74,6 +80,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=192.0,  # Yu et al. 2023 Cell: 8 d post-transduction
         standardizable=True,
     ),
     DatasetRecord(
@@ -88,6 +95,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=168.0,  # Yu et al. 2023 Cell: 7 d post-transduction
         standardizable=True,
     ),
     DatasetRecord(
@@ -103,6 +111,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="off_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=240.0,  # Yu et al. 2023 Cell: 10 d post-transduction
         standardizable=True,
     ),
     DatasetRecord(
@@ -114,6 +123,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="off_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=240.0,  # Yu et al. 2023 Cell: 10 d post-transduction
         standardizable=False,
         partial=True,
     ),
@@ -129,6 +139,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=168.0,  # Mathis et al. 2023: 7 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -144,6 +155,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=168.0,  # Mathis et al. 2023: 7 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -158,6 +170,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vivo",
         target_context="endogenous",
+        harvest_time_hours=1176.0,  # Mathis et al. 2023: 7 weeks (49 d) post-injection
         standardizable=True,
     ),
     DatasetRecord(
@@ -172,6 +185,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=168.0,  # Mathis et al. 2023: 7 d post-transfection
         standardizable=False,
         partial=True,
     ),
@@ -187,6 +201,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=168.0,  # Mathis et al. 2024: 7 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -201,6 +216,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vivo",
         target_context="endogenous",
+        harvest_time_hours=1008.0,  # Mathis et al. 2024: 6 weeks (42 d) post-injection
         standardizable=True,
     ),
     DatasetRecord(
@@ -215,6 +231,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=168.0,  # Mathis et al. 2024: 7 d post-electroporation
         standardizable=False,
         partial=True,
     ),
@@ -231,6 +248,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -245,6 +263,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -259,6 +278,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -273,6 +293,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -284,6 +305,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=115.2,  # Kim et al. 2021: 4.8 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -298,6 +320,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=115.2,  # Kim et al. 2021: 4.8 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -312,6 +335,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=115.2,  # Kim et al. 2021: 4.8 d post-transfection
         standardizable=True,
     ),
     DatasetRecord(
@@ -326,6 +350,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=108.0,  # Kim et al. 2021: 4.5 d (Endo-BR1/BR2)
         standardizable=True,
     ),
     DatasetRecord(
@@ -343,6 +368,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=72.0,  # Hsu et al. 2026: 3 d HEK293T (5 d HeLa override)
         standardizable=True,
     ),
     DatasetRecord(
@@ -359,6 +385,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=72.0,  # Hsu et al. 2026: 3 d HEK293T (5 d HeLa override)
         standardizable=True,
     ),
     DatasetRecord(
@@ -375,6 +402,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="non_endogenous",
+        harvest_time_hours=72.0,  # Hsu et al. 2026: 3 d HEK293T (5 d HeLa override)
         standardizable=True,
     ),
     DatasetRecord(
@@ -389,6 +417,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=168.0,  # Koeppel et al. 2023: 7 d post dox induction
         standardizable=True,
     ),
     DatasetRecord(
@@ -405,9 +434,40 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         edit_scope="on_target",
         experimental_method="in_vitro",
         target_context="endogenous",
+        harvest_time_hours=72.0,  # Anzalone et al. 2019 Nature: 3 d post-transfection
+        standardizable=True,
+    ),
+    DatasetRecord(
+        study_key="fei",
+        name="fei-pe2-endo",
+        description=(
+            "Arrayed endogenous PE2 verification from Fei et al. 2025 Fig. 2b: ten "
+            "genomic edits in HEK293T with paired standard pegRNA (ST) and N3–N11 "
+            "mpegRNA variants (n=97). Retained as an external validation set for "
+            "protospacer–PBS secondary-structure effects; not a training library."
+        ),
+        pegRNA_delivery_method="plasmid_transfection",
+        pe_delivery_method="plasmid_transfection",
+        edit_scope="on_target",
+        experimental_method="in_vitro",
+        target_context="endogenous",
+        harvest_time_hours=120.0,  # Fei et al. 2025: 24 h + 4 d puromycin = 5 d
         standardizable=True,
     ),
 )
+
+# Per-(study, dataset, cell_line) harvest-time overrides in hours when cell lines
+# within the same dataset were harvested on different schedules.
+_DATASHEET_HARVEST_TIME_OVERRIDES_HOURS: dict[tuple[str, str, str], float] = {
+    ("optiprime", "lib-mmr", "hela"): 120.0,           # Hsu et al. 2026: 5 d HeLa
+    ("optiprime", "lib-mmr-controls", "hela"): 120.0,  # Hsu et al. 2026: 5 d HeLa
+    ("optiprime", "lib-cv", "hela"): 120.0,            # Hsu et al. 2026: 5 d HeLa
+    # DeepPE HCT116 and MDA-MB-231 sheets use the integrated-target HT protocol (4.8 d).
+    ("deeppe", "deeppe-endo", "hct116"): 115.2,
+    ("deeppe", "deeppe-endo", "mda_mb_231"): 115.2,
+    # Legacy export path if PRIDICT2 AdV in vivo rows live under library-diverse.
+    ("pridict2", "library-diverse", "adv"): 1008.0,
+}
 
 _STUDY_BY_KEY = {study.key: study for study in STUDY_REGISTRY}
 _DATASET_BY_KEY = {
@@ -423,3 +483,36 @@ def get_dataset_record(study_key: str, dataset_name: str) -> Optional[DatasetRec
     return _DATASET_BY_KEY.get(
         (study_key.strip().lower(), _canonical_dataset_name(dataset_name))
     )
+
+
+def resolve_harvest_time_hours(
+    study_key: Optional[str],
+    dataset_name: Optional[str] = None,
+    cell_line: Optional[str] = None,
+    pe_system: Optional[str] = None,
+) -> Optional[float]:
+    """Return published harvest/incubation time in hours for a datasheet or dataset."""
+    del pe_system  # reserved for future PE-system-specific schedules
+    if not study_key:
+        return None
+    study = str(study_key).strip().lower()
+    cell = str(cell_line or "").strip().lower().replace("-", "_")
+    if dataset_name:
+        dataset = _canonical_dataset_name(dataset_name)
+        override = _DATASHEET_HARVEST_TIME_OVERRIDES_HOURS.get((study, dataset, cell))
+        if override is not None:
+            return override
+        record = get_dataset_record(study, dataset)
+        if record is not None and record.harvest_time_hours is not None:
+            return record.harvest_time_hours
+    # Study-level fallback when dataset is omitted or non-canonical (e.g. ad-hoc calls).
+    if study == "optiprime":
+        return 120.0 if cell == "hela" else 72.0
+    study_hours = [
+        d.harvest_time_hours
+        for d in DATASET_REGISTRY
+        if d.study_key == study and d.harvest_time_hours is not None
+    ]
+    if study_hours and len(set(study_hours)) == 1:
+        return study_hours[0]
+    return None

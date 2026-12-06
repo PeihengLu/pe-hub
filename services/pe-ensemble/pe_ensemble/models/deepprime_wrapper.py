@@ -22,6 +22,8 @@ if str(_vendor_root) not in sys.path:
     sys.path.insert(0, str(_vendor_root))
 
 from pe_common.model_interface import BasePEModel
+from pe_common.tunable import TunableParamSpec, tunable_categorical
+from pe_ensemble.training.optimizers import build_torch_optimizer
 from pe_common.training import (
     apply_fine_tune_freezing,
     build_lr_scheduler,
@@ -82,10 +84,11 @@ class _DeepPrimeLightningRegressor(pl.LightningModule):
         return loss
 
     def configure_optimizers(self) -> Any:
-        optimizer = torch.optim.Adam(
+        optimizer = build_torch_optimizer(
             self.model.parameters(),
-            lr=float(self.hparams_map.get("lr", 1e-4)),
-            weight_decay=float(self.hparams_map.get("weight_decay", 0.0)),
+            self.hparams_map,
+            default_lr=1e-4,
+            default_weight_decay=0.0,
         )
         scheduler = build_lr_scheduler(
             optimizer,
@@ -100,6 +103,32 @@ class _DeepPrimeLightningRegressor(pl.LightningModule):
 
 class DeepPrimeModelWrapper(BasePEModel):
     """Wrapper for DeepPrime model"""
+
+    @classmethod
+    def tunable_parameters(cls) -> List[TunableParamSpec]:
+        return [
+            tunable_categorical(
+                "batch_size",
+                "Batch size",
+                default_choices=(64, 128, 256),
+                allowed_choices=(16, 32, 64, 128, 256, 512),
+                description="Mini-batch size during training",
+            ),
+            tunable_categorical(
+                "hidden_size",
+                "GRU hidden size",
+                default_choices=(64, 128, 256),
+                allowed_choices=(32, 64, 128, 256, 512),
+                description="Hidden state dimension of the GRU encoder",
+            ),
+            tunable_categorical(
+                "num_layers",
+                "GRU layers",
+                default_choices=(1, 2, 3),
+                allowed_choices=(1, 2, 3, 4),
+                description="Number of stacked GRU layers",
+            ),
+        ]
 
     DEEPPRIME_REQUIRED_COLUMNS = {
         'WT74_On', 'Edited74_On', 'PBSlen', 'RTlen', 'RT-PBSlen', 'Edit_pos',

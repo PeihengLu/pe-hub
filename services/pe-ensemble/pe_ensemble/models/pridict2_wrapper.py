@@ -29,6 +29,8 @@ import lightning.pytorch as pl  # type: ignore[reportMissingImports]
 from .vendor_path import resolve_vendor_models_path
 from . import weights_registry
 from pe_common.model_interface import BasePEModel
+from pe_common.tunable import TunableParamSpec, tunable_categorical, tunable_float
+from pe_ensemble.training.optimizers import build_torch_optimizer
 from pe_common.training import (
     build_lr_scheduler,
     first_hyperparam,
@@ -398,10 +400,11 @@ class _PRIDICT2LightningModule(pl.LightningModule):
 
     def configure_optimizers(self) -> Any:
         params = list(self.model.parameters())
-        optimizer = torch.optim.Adam(
+        optimizer = build_torch_optimizer(
             params,
-            lr=float(self.hparams_map.get("lr", 1e-4)),
-            weight_decay=float(self.hparams_map.get("weight_decay", 1e-4)),
+            self.hparams_map,
+            default_lr=1e-4,
+            default_weight_decay=1e-4,
         )
         scheduler = build_lr_scheduler(
             optimizer,
@@ -581,6 +584,42 @@ def vendor_state_dict_path(statedict_root: Optional[str], run_num: int = 0) -> O
 
 class PRIDICT2ModelWrapper(BasePEModel):
     """Wrapper for PRIDICT2 model (outcome distribution prediction)"""
+
+    @classmethod
+    def tunable_parameters(cls) -> List[TunableParamSpec]:
+        return [
+            tunable_categorical(
+                "batch_size",
+                "Batch size",
+                default_choices=(128, 256, 512, 1024),
+                allowed_choices=(32, 64, 128, 256, 512, 1024),
+                description="Mini-batch size during training",
+            ),
+            tunable_categorical(
+                "embed_dim",
+                "Embed dim",
+                default_choices=(32, 64, 128),
+                allowed_choices=(16, 32, 64, 128, 256),
+                description="Sequence embedding dimension",
+            ),
+            tunable_categorical(
+                "num_hidden_layers",
+                "RNN hidden layers",
+                default_choices=(1, 2, 3),
+                allowed_choices=(1, 2, 3, 4),
+                description="Number of recurrent hidden layers",
+            ),
+            tunable_float(
+                "p_dropout",
+                "Dropout",
+                default_low=0.05,
+                default_high=0.45,
+                min_limit=0.0,
+                max_limit=0.7,
+                step=0.01,
+                description="Dropout probability",
+            ),
+        ]
 
     # Native PRIDICT/PRIDICT2 input columns (output of PE-DB's pridict converter).
     PRIDICT_REQUIRED_COLUMNS = {

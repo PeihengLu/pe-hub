@@ -3,7 +3,6 @@ import SelectMenu from '@components/SelectMenu'
 import type { WeightSet } from '@apps/ensemble/services/api'
 import { weightMenuEntries } from '@apps/ensemble/utils/weightSelectOptions'
 import {
-  defaultSchedulerForModel,
   epochBudgetForModel,
   schedulerFormFieldsFor,
   type SchedulerName,

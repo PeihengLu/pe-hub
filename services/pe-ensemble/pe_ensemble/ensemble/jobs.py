@@ -25,6 +25,7 @@ def create_job(request: EnsembleRequest, *, job_id: Optional[str] = None) -> str
             "job_kind": "ensemble",
             "status": "queued",
             "ensemble_name": request.ensemble_name,
+            "kind": request.kind,
             "combine": request.combine,
             "member_count": len(request.members),
             "started_at": None,
@@ -98,11 +99,19 @@ def wait_for_job(
     return store.wait_for_job(job_id, poll_interval=poll_interval, timeout=timeout)
 
 
+def _manifest_kind(manifest: Dict[str, Any]) -> str:
+    kind = manifest.get("kind") or "join"
+    if kind not in ("join", "deep"):
+        return "join"
+    return kind
+
+
 def job_summary(manifest: Dict[str, Any]) -> EnsembleJobSummary:
     return EnsembleJobSummary(
         job_id=manifest["job_id"],
         status=manifest["status"],
         ensemble_name=manifest["ensemble_name"],
+        kind=_manifest_kind(manifest),
         combine=manifest.get("combine", "mean"),
         member_count=int(manifest.get("member_count") or 0),
         created_at=manifest["created_at"],

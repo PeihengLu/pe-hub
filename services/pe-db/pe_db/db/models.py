@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -67,6 +67,7 @@ class Datasheet(Base):
     pe_system: Mapped[str] = mapped_column(String(64), nullable=False)
     scaffold_id: Mapped[int] = mapped_column(ForeignKey("scaffold.id"), nullable=False)
     num_samples: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    harvest_time_hours: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

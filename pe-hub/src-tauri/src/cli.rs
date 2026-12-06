@@ -78,6 +78,7 @@ pub fn install_cli_tools(paths: &AppPaths) -> Result<CliStatus, String> {
              export DATA_ROOT=\"{data_root}\"\n\
              export MODEL_ROOT=\"{model_root}\"\n\
              export WEIGHTS_ROOT=\"{weights_root}\"\n\
+             export EXPERIMENTS_ROOT=\"{experiments_root}\"\n\
              if [[ ! -x \"{exe}\" ]]; then\n\
                echo \"PE Hub Python environment is not set up yet. Launch the PE Hub desktop app first.\" >&2\n\
                exit 1\n\
@@ -87,6 +88,7 @@ pub fn install_cli_tools(paths: &AppPaths) -> Result<CliStatus, String> {
             data_root = paths.datasets_dir.display(),
             model_root = paths.vendor_models_dir.display(),
             weights_root = paths.weights_dir.display(),
+            experiments_root = paths.experiments_dir.display(),
             exe = exe.display(),
         );
         std::fs::write(&shim_path, script)
@@ -151,6 +153,7 @@ pub fn install_cli_tools(paths: &AppPaths) -> Result<CliStatus, String> {
              set \"DATA_ROOT={data_root}\"\r\n\
              set \"MODEL_ROOT={model_root}\"\r\n\
              set \"WEIGHTS_ROOT={weights_root}\"\r\n\
+             set \"EXPERIMENTS_ROOT={experiments_root}\"\r\n\
              if not exist \"{exe}\" (\r\n\
                echo PE Hub Python environment is not set up yet. Launch the PE Hub desktop app first.\r\n\
                exit /b 1\r\n\
@@ -160,6 +163,7 @@ pub fn install_cli_tools(paths: &AppPaths) -> Result<CliStatus, String> {
             data_root = paths.datasets_dir.display(),
             model_root = paths.vendor_models_dir.display(),
             weights_root = paths.weights_dir.display(),
+            experiments_root = paths.experiments_dir.display(),
             exe = exe.display(),
         );
         std::fs::write(&shim_path, script)

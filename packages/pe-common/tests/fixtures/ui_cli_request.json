@@ -1,0 +1,136 @@
+{
+  "description": "One merged holdout_3 job. The web request builders and pe-ensemble CLI builders must POST these bodies. batch false is the form's single-job path, which sets split.merge. The CLI match is --merge. Evaluate also needs --custom-benchmark so auto_training_benchmark is false. Names are the web dataset label; pass that string as --dataset-name, --benchmark-name, and --ensemble-name.",
+  "input": {
+    "model_name": "deepprime",
+    "device": "cpu",
+    "weights": "deepprime__lockstep",
+    "hyperparameters": {
+      "epochs": 1,
+      "batch_size": 128
+    },
+    "kind": "join",
+    "combine": "weighted_mean",
+    "combine_options": {},
+    "members": [
+      {
+        "model_name": "deepprime",
+        "weights": "deepprime__lockstep",
+        "member_weight": 1
+      },
+      {
+        "model_name": "pridict2",
+        "weights": "pridict2__lockstep",
+        "member_weight": 3
+      }
+    ],
+    "filter_rows": [
+      {"attribute": "study", "values": ["deepprime"]},
+      {"attribute": "dataset", "values": ["library2"]},
+      {"attribute": "cell_line", "values": ["HEK293T"]},
+      {"attribute": "pe_system", "values": ["PE2max"]},
+      {"attribute": "edit_type", "values": ["sub", "ins"]},
+      {"attribute": "edit_length", "values": ["1", "2"]},
+      {"attribute": "design_ruleset", "values": ["optiprime"]}
+    ],
+    "split": {
+      "strategy": "holdout_3",
+      "train_pct": "0.5",
+      "val_pct": "0.25",
+      "test_pct": "0.25",
+      "cv_folds": "",
+      "use_original_fold": false,
+      "original_fold_test_value": "-1",
+      "random_state": "42",
+      "batch": false
+    }
+  },
+  "payloads": {
+    "training": {
+      "model_name": "deepprime",
+      "dataset_source": "pe-db",
+      "dataset_name": "study=deepprime, dataset=library2, cell_line=HEK293T, pe_system=PE2max (edit_type=sub|ins, edit_length=1|2, design_ruleset=optiprime)",
+      "split": {
+        "split_strategy": "holdout_3",
+        "train_pct": 0.5,
+        "val_pct": 0.25,
+        "test_pct": 0.25,
+        "use_original_fold": false,
+        "original_fold_test_value": -1,
+        "split_random_state": 42,
+        "merge": true
+      },
+      "device": "cpu",
+      "hyperparameters": {
+        "epochs": 1,
+        "batch_size": 128
+      },
+      "study": ["deepprime"],
+      "dataset": ["library2"],
+      "cell_line": ["HEK293T"],
+      "pe_system": ["PE2max"],
+      "edit_type": ["sub", "ins"],
+      "edit_length": [1, 2],
+      "design_ruleset": ["optiprime"]
+    },
+    "evaluation": {
+      "model_name": "deepprime",
+      "benchmark_name": "study=deepprime, dataset=library2, cell_line=HEK293T, pe_system=PE2max (edit_type=sub|ins, edit_length=1|2, design_ruleset=optiprime)",
+      "weights": "deepprime__lockstep",
+      "split": {
+        "split_strategy": "holdout_3",
+        "train_pct": 0.5,
+        "val_pct": 0.25,
+        "test_pct": 0.25,
+        "use_original_fold": false,
+        "original_fold_test_value": -1,
+        "split_random_state": 42,
+        "merge": true
+      },
+      "device": "cpu",
+      "auto_training_benchmark": false,
+      "study": ["deepprime"],
+      "dataset": ["library2"],
+      "cell_line": ["HEK293T"],
+      "pe_system": ["PE2max"],
+      "edit_type": ["sub", "ins"],
+      "edit_length": [1, 2],
+      "design_ruleset": ["optiprime"]
+    },
+    "ensemble": {
+      "ensemble_name": "study=deepprime, dataset=library2, cell_line=HEK293T, pe_system=PE2max (edit_type=sub|ins, edit_length=1|2, design_ruleset=optiprime)",
+      "kind": "join",
+      "combine": "weighted_mean",
+      "combine_options": {},
+      "members": [
+        {
+          "model_name": "deepprime",
+          "weights": "deepprime__lockstep",
+          "member_weight": 1
+        },
+        {
+          "model_name": "pridict2",
+          "weights": "pridict2__lockstep",
+          "member_weight": 3
+        }
+      ],
+      "split": {
+        "split_strategy": "holdout_3",
+        "train_pct": 0.5,
+        "val_pct": 0.25,
+        "test_pct": 0.25,
+        "use_original_fold": false,
+        "original_fold_test_value": -1,
+        "split_random_state": 42,
+        "merge": true
+      },
+      "device": "cpu",
+      "study": ["deepprime"],
+      "dataset": ["library2"],
+      "cell_line": ["HEK293T"],
+      "pe_system": ["PE2max"],
+      "edit_type": ["sub", "ins"],
+      "edit_length": [1, 2],
+      "design_ruleset": ["optiprime"]
+    }
+  }
+}

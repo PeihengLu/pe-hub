@@ -13,6 +13,12 @@ pub struct BootstrapOptions {
     pub install_cli: bool,
     #[serde(default)]
     pub download_assets: Vec<String>,
+    #[serde(default)]
+    pub data_dir: Option<String>,
+    #[serde(default)]
+    pub weights_dir: Option<String>,
+    #[serde(default)]
+    pub experiments_dir: Option<String>,
 }
 
 fn default_true() -> bool {

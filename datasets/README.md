@@ -11,7 +11,9 @@ datasets/
 │   ├── pridict1/
 │   ├── pridict2/
 │   ├── minsepie/
-│   └── deeppe/
+│   ├── deeppe/
+│   ├── anzalone/
+│   └── fei/
 ├── exported/         # Generated CSV per datasheet (gitignored)
 ├── standardized/     # Generated parquet in shared schema (gitignored)
 ├── formatted/        # Generated model-format parquet cache (gitignored)
@@ -101,6 +103,7 @@ Registered in `services/pe-db/pe_db/catalog/studies.py`:
 | `deeppe` | `raw/deeppe/` | DeepPE benchmark sets |
 | `optiprime` | `raw/optiprime/` | OptiPrime Lib-MMR / Lib-CV |
 | `anzalone` | `raw/anzalone/` | Anzalone 2019 endo PE2/PE3 (Easy-Prime reformatted) |
+| `fei` | `raw/fei/` | Fei 2025 Fig. 2b PE2 mpegRNA endogenous verification |
 
 Some datasets are **partially standardizable** (metadata-only conversion). Set
 `partial=True` on the `DatasetRecord` in `services/pe-db/pe_db/catalog/studies.py`.

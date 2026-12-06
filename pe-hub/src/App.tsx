@@ -16,7 +16,6 @@ import EnsembleToolPage from '@apps/ensemble/pages/EnsemblePage'
 import DocumentationPage from '@apps/ensemble/pages/DocumentationPage'
 import WeightsPage from '@apps/ensemble/pages/WeightsPage'
 import PipelinePage from '@apps/ensemble/pages/PipelinePage'
-import AddModelPage from '@apps/ensemble/pages/AddModelPage'
 
 function App() {
   const [section, setSection] = useState<HubSection>('home')
@@ -26,16 +25,6 @@ function App() {
   const renderContent = () => {
     if (section === 'home') {
       return <HomePage />
-    }
-
-    if (section === 'add-model') {
-      return (
-        <ServiceGate serviceId="pe-db">
-          <ServiceGate serviceId="pe-ensemble">
-            <AddModelPage />
-          </ServiceGate>
-        </ServiceGate>
-      )
     }
 
     if (section === 'database') {

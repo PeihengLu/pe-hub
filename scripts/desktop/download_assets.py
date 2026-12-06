@@ -98,12 +98,16 @@ def _merge_tree(src: Path, dst: Path) -> None:
             shutil.copy2(item, target)
 
 
-def _install_extracted(asset_id: str, extracted_dir: Path, app_data_dir: Path) -> None:
+def _install_extracted(
+    asset_id: str,
+    extracted_dir: Path,
+    datasets_dst: Path,
+    weights_dst: Path,
+) -> None:
     spec = ASSET_CATALOG[asset_id]
     target_kind = spec["target"]
 
     if target_kind == "datasets":
-        datasets_dst = app_data_dir / "datasets"
         # Accept either zip root containing datasets/{catalog,standardized} or catalog/standardized directly.
         if (extracted_dir / "datasets").is_dir():
             _merge_tree(extracted_dir / "datasets", datasets_dst)
@@ -111,7 +115,6 @@ def _install_extracted(asset_id: str, extracted_dir: Path, app_data_dir: Path) -
             _merge_tree(extracted_dir, datasets_dst)
         return
 
-    weights_dst = app_data_dir / "weights"
     if (extracted_dir / "scratch-benchmark-weights" / "weights").is_dir():
         weights_src = extracted_dir / "scratch-benchmark-weights" / "weights"
     elif (extracted_dir / "weights").is_dir():
@@ -134,6 +137,8 @@ def _load_manifest(path: Path) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Download PE-Hub desktop data & weight bundles")
     parser.add_argument("--app-data-dir", required=True, type=Path)
+    parser.add_argument("--datasets-dir", type=Path, default=None)
+    parser.add_argument("--weights-dir", type=Path, default=None)
     parser.add_argument(
         "--assets",
         nargs="+",
@@ -151,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
 
     app_data_dir = args.app_data_dir.resolve()
     app_data_dir.mkdir(parents=True, exist_ok=True)
+    datasets_dst = (args.datasets_dir or (app_data_dir / "datasets")).resolve()
+    weights_dst = (args.weights_dir or (app_data_dir / "weights")).resolve()
     manifest_path = app_data_dir / ".pe_hub_assets.json"
     manifest = _load_manifest(manifest_path)
     installed: list[str] = list(manifest.get("installed", []))
@@ -182,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
 
             _log(f"Extracting {spec['filename']} ...")
             _safe_extract_zip(zip_path, extract_dir)
-            _install_extracted(asset_id, extract_dir, app_data_dir)
+            _install_extracted(asset_id, extract_dir, datasets_dst, weights_dst)
             _log(f"Installed {spec['label']}.")
 
             if asset_id not in installed:

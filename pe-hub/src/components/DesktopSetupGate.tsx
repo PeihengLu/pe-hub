@@ -1,8 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   CheckCircle2,
   Dna,
   Download,
+  FolderCog,
   FolderOpen,
   Loader2,
   RefreshCw,
@@ -18,15 +27,38 @@ import {
   isTauriDesktop,
   listenBootstrapLogs,
   openAppDataDir,
+  openExperimentsDir,
   runDesktopBootstrap,
   startDesktopBackends,
   uninstallCliTools,
+  updateStoragePaths,
   type DesktopAssetId,
   type DesktopStatus,
 } from '@config/desktop'
 import { setRuntimeServiceUrls } from '@config/services'
 
 type Phase = 'checking' | 'setup' | 'bootstrapping' | 'starting' | 'ready' | 'error'
+
+interface DesktopContextValue {
+  isDesktop: boolean
+  status: DesktopStatus | null
+  openSettings: () => void
+  refreshStatus: () => Promise<void>
+}
+
+const DesktopContext = createContext<DesktopContextValue>({
+  isDesktop: false,
+  status: null,
+  openSettings: () => {},
+  refreshStatus: async () => {},
+})
+
+export function useDesktopContext(): DesktopContextValue {
+  return useContext(DesktopContext)
+}
+
+const pathInputClass =
+  'w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none'
 
 export default function DesktopSetupGate({ children }: { children: ReactNode }) {
   const isDesktop = isTauriDesktop()
@@ -39,12 +71,32 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
   const [selectedAssets, setSelectedAssets] = useState<DesktopAssetId[]>(() =>
     DESKTOP_ASSETS.filter((a) => a.defaultSelected).map((a) => a.id)
   )
+  const [dataDirInput, setDataDirInput] = useState('')
+  const [weightsDirInput, setWeightsDirInput] = useState('')
+  const [experimentsDirInput, setExperimentsDirInput] = useState('')
+  const [copyExistingOnSave, setCopyExistingOnSave] = useState(true)
+  const [pathsSaving, setPathsSaving] = useState(false)
+  const [pathsNotice, setPathsNotice] = useState<string | null>(null)
+  const [pathsError, setPathsError] = useState<string | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [cliBusy, setCliBusy] = useState(false)
   const [downloadingAsset, setDownloadingAsset] = useState<DesktopAssetId | null>(null)
   const [assetLogs, setAssetLogs] = useState<string[]>([])
   const [assetError, setAssetError] = useState<string | null>(null)
   const logEndRef = useRef<HTMLDivElement | null>(null)
+
+  const syncPathInputs = useCallback((next: DesktopStatus) => {
+    setDataDirInput(next.dataDir)
+    setWeightsDirInput(next.weightsDir)
+    setExperimentsDirInput(next.experimentsDir)
+  }, [])
+
+  const refreshStatus = useCallback(async () => {
+    if (!isDesktop) return
+    const next = await getDesktopStatus()
+    setStatus(next)
+    syncPathInputs(next)
+  }, [isDesktop, syncPathInputs])
 
   const toggleAsset = (id: DesktopAssetId) => {
     setSelectedAssets((prev) =>
@@ -60,12 +112,13 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
       setRuntimeServiceUrls(urls)
       const next = await getDesktopStatus()
       setStatus(next)
+      syncPathInputs(next)
       setPhase('ready')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setPhase('error')
     }
-  }, [])
+  }, [syncPathInputs])
 
   const initialize = useCallback(async () => {
     setPhase('checking')
@@ -73,6 +126,7 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
     try {
       const next = await getDesktopStatus()
       setStatus(next)
+      syncPathInputs(next)
       setInstallOptiprime(next.platform !== 'windows')
       if (!next.envReady) {
         setPhase('setup')
@@ -83,7 +137,7 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
       setError(err instanceof Error ? err.message : String(err))
       setPhase('error')
     }
-  }, [launchBackends])
+  }, [launchBackends, syncPathInputs])
 
   useEffect(() => {
     if (!isDesktop) return
@@ -106,14 +160,54 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
         installOptiprime,
         installCli,
         downloadAssets: selectedAssets,
+        dataDir: dataDirInput.trim() || undefined,
+        weightsDir: weightsDirInput.trim() || undefined,
+        experimentsDir: experimentsDirInput.trim() || undefined,
       })
       setStatus(updated)
+      syncPathInputs(updated)
       await launchBackends()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setPhase('error')
     } finally {
       unlisten()
+    }
+  }
+
+  const handleSaveStoragePaths = async () => {
+    if (!status) return
+    const nextData = dataDirInput.trim()
+    const nextWeights = weightsDirInput.trim()
+    const nextExperiments = experimentsDirInput.trim()
+    if (!nextData || !nextWeights || !nextExperiments) {
+      setPathsError('Data, weights, and experiments directories cannot be empty.')
+      return
+    }
+    setPathsSaving(true)
+    setPathsError(null)
+    setPathsNotice(null)
+    try {
+      const updated = await updateStoragePaths({
+        dataDir: nextData,
+        weightsDir: nextWeights,
+        experimentsDir: nextExperiments,
+        copyExisting: copyExistingOnSave,
+      })
+      setStatus(updated)
+      syncPathInputs(updated)
+      if (updated.backendUrls) {
+        setRuntimeServiceUrls(updated.backendUrls)
+      }
+      setPathsNotice(
+        copyExistingOnSave
+          ? 'Storage locations updated, existing files copied, and backend/CLI environment variables refreshed.'
+          : 'Storage locations updated and backend/CLI environment variables refreshed.'
+      )
+    } catch (err) {
+      setPathsError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setPathsSaving(false)
     }
   }
 
@@ -150,17 +244,43 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
     }
   }
 
+  const openSettingsModal = useCallback(() => {
+    setPathsNotice(null)
+    setPathsError(null)
+    if (status) {
+      syncPathInputs(status)
+    }
+    setSettingsOpen(true)
+  }, [status, syncPathInputs])
+
+  const contextValue: DesktopContextValue = {
+    isDesktop,
+    status,
+    openSettings: openSettingsModal,
+    refreshStatus,
+  }
+
   if (!isDesktop) {
-    return <>{children}</>
+    return (
+      <DesktopContext.Provider value={contextValue}>
+        {children}
+      </DesktopContext.Provider>
+    )
   }
 
   if (phase === 'ready') {
+    const pathsDirty =
+      status !== null &&
+      (dataDirInput.trim() !== status.dataDir ||
+        weightsDirInput.trim() !== status.weightsDir ||
+        experimentsDirInput.trim() !== status.experimentsDir)
+
     return (
-      <>
+      <DesktopContext.Provider value={contextValue}>
         {children}
         <button
           type="button"
-          onClick={() => setSettingsOpen(true)}
+          onClick={openSettingsModal}
           className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-slate-800"
           title="Desktop, Data & CLI settings"
         >
@@ -199,6 +319,81 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
                 <div>
                   <span className="font-medium">OptiPrime (JAX/RS3):</span>{' '}
                   {status.hasOptiprime ? 'Installed' : 'Not installed'}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                  <FolderCog className="h-4 w-4 text-slate-700" />
+                  Storage Locations
+                </div>
+                <p className="text-xs text-slate-500">
+                  Changing a location updates <code>DATA_ROOT</code>,{' '}
+                  <code>WEIGHTS_ROOT</code>, and <code>EXPERIMENTS_ROOT</code> for the
+                  desktop backends and CLI shims, and restarts running services.
+                </p>
+                <div className="space-y-2.5">
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-slate-700">
+                      Data directory (<code>DATA_ROOT</code>)
+                    </span>
+                    <input
+                      type="text"
+                      value={dataDirInput}
+                      onChange={(e) => setDataDirInput(e.target.value)}
+                      className={pathInputClass}
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-slate-700">
+                      Weights directory (<code>WEIGHTS_ROOT</code>)
+                    </span>
+                    <input
+                      type="text"
+                      value={weightsDirInput}
+                      onChange={(e) => setWeightsDirInput(e.target.value)}
+                      className={pathInputClass}
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-slate-700">
+                      Experiments / Benchmarks directory (<code>EXPERIMENTS_ROOT</code>)
+                    </span>
+                    <input
+                      type="text"
+                      value={experimentsDirInput}
+                      onChange={(e) => setExperimentsDirInput(e.target.value)}
+                      className={pathInputClass}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={copyExistingOnSave}
+                      onChange={(e) => setCopyExistingOnSave(e.target.checked)}
+                    />
+                    Copy existing files from previous directories to the new locations
+                  </label>
+                </div>
+                {pathsError && (
+                  <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">
+                    {pathsError}
+                  </p>
+                )}
+                {pathsNotice && (
+                  <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-2">
+                    {pathsNotice}
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={pathsSaving || !pathsDirty}
+                    onClick={() => void handleSaveStoragePaths()}
+                    className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {pathsSaving ? 'Copying & applying...' : 'Save & Apply Locations'}
+                  </button>
                 </div>
               </div>
 
@@ -293,14 +488,24 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => void openAppDataDir()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  Open Data Folder
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void openAppDataDir()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    Open App Folder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openExperimentsDir()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    Open Experiments Folder
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
@@ -316,7 +521,7 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
             </div>
           </div>
         )}
-      </>
+      </DesktopContext.Provider>
     )
   }
 
@@ -391,6 +596,49 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
                       : 'Adds OptiPrime mechanistic model support alongside DeepPrime, OPED, and PRIDICT2.'}
                   </span>
                 </span>
+              </label>
+            </div>
+
+            <div className="space-y-2.5 rounded-lg border border-slate-200 p-4">
+              <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Storage Locations
+              </div>
+              <p className="text-xs text-slate-500">
+                Choose where PE Hub stores datasets, model weights, and synced benchmark
+                results. You can change these later in Desktop Settings.
+              </p>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-slate-700">
+                  Data directory (<code>DATA_ROOT</code>)
+                </span>
+                <input
+                  type="text"
+                  value={dataDirInput}
+                  onChange={(e) => setDataDirInput(e.target.value)}
+                  className={pathInputClass}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-slate-700">
+                  Weights directory (<code>WEIGHTS_ROOT</code>)
+                </span>
+                <input
+                  type="text"
+                  value={weightsDirInput}
+                  onChange={(e) => setWeightsDirInput(e.target.value)}
+                  className={pathInputClass}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-medium text-slate-700">
+                  Experiments / Benchmarks directory (<code>EXPERIMENTS_ROOT</code>)
+                </span>
+                <input
+                  type="text"
+                  value={experimentsDirInput}
+                  onChange={(e) => setExperimentsDirInput(e.target.value)}
+                  className={pathInputClass}
+                />
               </label>
             </div>
 

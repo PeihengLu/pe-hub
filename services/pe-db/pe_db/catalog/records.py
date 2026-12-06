@@ -29,6 +29,10 @@ class DatasetRecord:
       - ``experimental_method``: where editing is measured (in_vitro / in_vivo).
       - ``target_context``: where the edit is measured — ``endogenous`` (native
         chromosomal locus) vs ``non_endogenous`` (synthetic target).
+      - ``harvest_time_hours``: default incubation/harvest time in hours from
+        editor delivery (transfection, transduction, or induction) to gDNA
+        collection, as reported in the study Methods. Individual datasheets may
+        override this when cell lines within a dataset used different schedules.
       - ``standardizable``: full conversion to the shared standardized format.
       - ``partial``: filter-only parquet (no model-format export) when True.
     """
@@ -41,6 +45,7 @@ class DatasetRecord:
     edit_scope: str
     experimental_method: str
     target_context: str
+    harvest_time_hours: Optional[float] = None
     standardizable: bool = True
     partial: bool = False
 

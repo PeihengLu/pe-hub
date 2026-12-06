@@ -205,6 +205,133 @@ def test_delete_plugin_removes_directory(plugins_root: Path, monkeypatch: pytest
     assert not (plugins_root / "to_delete").exists()
 
 
+def test_vendor_plugin_cannot_be_deleted_or_replaced(plugins_root: Path):
+    from pe_common.plugins import PluginError
+    from pe_ensemble.plugins.manager import delete_plugin_bundle, upload_plugin_bundle
+
+    plugin_dir = plugins_root / "shipped"
+    plugin_dir.mkdir()
+    (plugin_dir / "manifest.yaml").write_text(
+        "\n".join(
+            [
+                "name: shipped",
+                "version: 0.1.0",
+                "display_name: Shipped",
+                "description: vendor bundle",
+                "distribution: vendor",
+                "format:",
+                "  module: convert.py",
+                "  entrypoint: convert",
+                "model:",
+                "  module: wrapper.py",
+                "  class: ShippedWrapper",
+                "  pe_db_format: shipped",
+                "  weight_format: shipped_weights",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (plugin_dir / "convert.py").write_text("def convert(df):\n    return df\n", encoding="utf-8")
+    (plugin_dir / "wrapper.py").write_text("class ShippedWrapper:\n    pass\n", encoding="utf-8")
+    (plugin_dir / ".state.json").write_text('{"status": "active"}\n', encoding="utf-8")
+
+    with pytest.raises(PluginError, match="vendor model"):
+        delete_plugin_bundle("shipped")
+    assert plugin_dir.is_dir()
+
+    convert_bytes, wrapper_bytes = _dummy_bytes()
+    with pytest.raises(PluginError, match="vendor model"):
+        upload_plugin_bundle(
+            name="shipped",
+            version="0.2.0",
+            display_name="Overwrite",
+            description="should fail",
+            wrapper_class="DummyModelWrapper",
+            weight_format="dummy_state_dict",
+            output_columns="feature,Efficiency",
+            convert_bytes=convert_bytes,
+            wrapper_bytes=wrapper_bytes,
+            replace_existing=True,
+        )
+    assert (plugin_dir / "manifest.yaml").read_text(encoding="utf-8").find("vendor") >= 0
+
+
+def _write_local_plugin(plugin_dir: Path, *, status: str) -> None:
+    plugin_dir.mkdir()
+    plugin_dir.joinpath("manifest.yaml").write_text(
+        "\n".join(
+            [
+                "name: local_model",
+                "version: 0.1.0",
+                "display_name: Local",
+                "description: uploaded plugin",
+                "format:",
+                "  module: convert.py",
+                "  entrypoint: convert",
+                "model:",
+                "  module: wrapper.py",
+                "  class: LocalWrapper",
+                "  pe_db_format: local_model",
+                "  weight_format: local_weights",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    plugin_dir.joinpath("convert.py").write_text("def convert(df):\n    return df\n", encoding="utf-8")
+    plugin_dir.joinpath("wrapper.py").write_text("class LocalWrapper:\n    pass\n", encoding="utf-8")
+    plugin_dir.joinpath(".state.json").write_text(
+        json.dumps({"status": status}) + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_promote_requires_an_active_plugin(plugins_root: Path):
+    from pe_common.plugins import PluginError
+    from pe_ensemble.plugins.manager import promote_plugin_bundle
+
+    _write_local_plugin(plugins_root / "local_model", status="pending")
+    with pytest.raises(PluginError, match="Activate"):
+        promote_plugin_bundle("local_model")
+    assert (plugins_root / "local_model").is_dir()
+
+
+def test_promote_moves_active_plugin_to_vendor_plugins(
+    plugins_root: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from pe_common.plugins import PluginError, load_manifest, vendor_plugins_root
+    from pe_ensemble.plugins import manager as plugin_manager
+    from pe_ensemble.plugins.manager import delete_plugin_bundle, promote_plugin_bundle
+
+    plugin_dir = plugins_root / "local_model"
+    _write_local_plugin(plugin_dir, status="active")
+    monkeypatch.setattr(plugin_manager, "reload_active_plugins", lambda: ["local_model"])
+    monkeypatch.setattr(
+        plugin_manager,
+        "notify_pe_db_plugin_reload",
+        lambda: {"loaded": [], "count": 0},
+    )
+
+    result = promote_plugin_bundle("local_model")
+    shipped = vendor_plugins_root() / "local_model"
+    assert result["distribution"] == "vendor"
+    assert result["directory"] == str(shipped)
+    assert result["already_vendor"] is False
+    assert not plugin_dir.exists()
+    assert shipped.is_dir()
+    assert load_manifest(shipped).distribution == "vendor"
+    manifest_text = (shipped / "manifest.yaml").read_text(encoding="utf-8")
+    assert "name: local_model" in manifest_text
+    assert "distribution: vendor" in manifest_text
+
+    again = promote_plugin_bundle("local_model")
+    assert again["already_vendor"] is True
+
+    with pytest.raises(PluginError, match="vendor model"):
+        delete_plugin_bundle("local_model")
+    assert shipped.is_dir()
+
+
 def test_notify_pe_db_plugin_reload_handles_error(monkeypatch: pytest.MonkeyPatch):
     from pe_ensemble.plugins.manager import notify_pe_db_plugin_reload
     from pe_ensemble.training import pe_db_access

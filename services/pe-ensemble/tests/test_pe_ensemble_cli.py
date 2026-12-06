@@ -7,8 +7,10 @@ import pytest
 
 from pe_ensemble.library import COMBINE_METHODS, supported_models
 from pe_ensemble.cli import (
+    build_design_request,
     build_ensemble_request,
     build_evaluation_request,
+    build_parser,
     build_training_request,
     build_tuning_request,
     parse_ensemble_member,
@@ -279,5 +281,32 @@ def test_build_ensemble_request_requires_members():
         device="cpu",
     )
     request = build_ensemble_request(args)
+    assert request.kind == "join"
     assert request.combine == "mean"
     assert len(request.members) == 2
+
+
+def test_build_design_request_deep_ensemble():
+    args = build_parser().parse_args(
+        [
+            "design",
+            "--sequence",
+            "AAAA(A/G)TTTT",
+            "--mode",
+            "ensemble",
+            "--kind",
+            "deep",
+            "--member",
+            "deepprime:seed-1",
+            "--member",
+            "deepprime:seed-2",
+            "--top-k",
+            "10",
+        ]
+    )
+    request = build_design_request(args)
+    assert request.mode == "ensemble"
+    assert request.ensemble_kind == "deep"
+    assert request.combine == "mean"
+    assert request.top_k == 10
+    assert [member.weights for member in request.members or []] == ["seed-1", "seed-2"]

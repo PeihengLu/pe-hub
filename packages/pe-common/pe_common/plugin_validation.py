@@ -20,7 +20,6 @@ from pe_common.plugins import (
     list_plugin_dirs,
     load_manifest,
     load_module_from_file,
-    plugins_root,
     validate_plugin_name,
 )
 
@@ -298,8 +297,7 @@ def validate_plugin_directory(plugin_dir: Path) -> ValidationReport:
         validate_plugin_name(manifest.name)
         if manifest.model is None:
             raise PluginError("manifest.model is required")
-        root = plugins_root()
-        for other_dir in list_plugin_dirs(root):
+        for other_dir in list_plugin_dirs():
             if other_dir.name == manifest.name and other_dir.resolve() != plugin_dir:
                 raise PluginError(
                     f"duplicate plugin name '{manifest.name}' at {other_dir}"

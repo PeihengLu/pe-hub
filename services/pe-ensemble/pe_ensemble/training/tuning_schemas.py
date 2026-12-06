@@ -21,6 +21,7 @@ class TuningRequest(BaseModel):
     write_preset: Optional[str] = None
     no_write_preset: bool = False
     register_best_weights: bool = False
+    search_space_overrides: Optional[Dict[str, Dict[str, Any]]] = None
 
 
 class TuningJobSummary(BaseModel):

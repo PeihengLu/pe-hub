@@ -1,0 +1,49 @@
+name: pe_uncert
+version: 0.1.0
+display_name: "crispAIPE"
+authors: ["Furkan Ozden"]
+description: "Dirichlet model of prime-editing outcome fractions (edited, unedited, indel)."
+
+format:
+  module: convert.py
+  entrypoint: convert
+  required_std_columns:
+    - wt_sequence
+    - mut_sequence
+    - editing_efficiency
+    - protospacer_location_l
+    - protospacer_location_r
+    - pbs_location_l
+    - pbs_location_r
+    - rtt_location_l
+    - rtt_location_r
+  output_columns:
+    - initial_sequence
+    - mutated_sequence
+    - total_read_count
+    - edited_percentage
+    - unedited_percentage
+    - indel_percentage
+    - protospacer_location
+    - pbs_location
+    - rt_initial_location
+    - rt_mutated_location
+  label_column: edited_percentage
+
+model:
+  module: wrapper.py
+  class: PeUncertWrapper
+  pe_db_format: pe_uncert
+  weight_format: pe_uncert_weights
+  hyperparameters:
+    - name: epochs
+      type: int
+      default: 100
+    - name: lr
+      type: float
+      default: 0.0006
+    - name: batch_size
+      type: int
+      default: 32
+
+distribution: vendor

@@ -3,7 +3,7 @@ import clsx from 'clsx'
 import { SERVICES, type ServiceId } from '@config/services'
 import { useServiceHealth } from '@context/ServiceHealthProvider'
 
-export type HubSection = 'home' | 'add-model' | 'database' | 'ensemble'
+export type HubSection = 'home' | 'database' | 'ensemble'
 export type DatabasePage = 'catalog' | 'export'
 export type EnsemblePage =
   | 'experiments'
@@ -62,7 +62,6 @@ export default function HubNavbar({
 }: HubNavbarProps) {
   const sections: { id: HubSection; label: string; serviceIds?: ServiceId[] }[] = [
     { id: 'home', label: 'Home' },
-    { id: 'add-model', label: 'Add Model', serviceIds: ['pe-db', 'pe-ensemble'] },
     { id: 'database', label: 'Database', serviceIds: ['pe-db'] },
     { id: 'ensemble', label: 'Ensemble', serviceIds: ['pe-ensemble'] },
   ]
@@ -75,7 +74,7 @@ export default function HubNavbar({
   // Benchmark / Train / Ensemble pages stay in the type union + App routes
   // but are hidden from the nav for now.
   const ensembleNav: { id: EnsemblePage; label: string }[] = [
-    { id: 'experiments', label: 'Experiments' },
+    { id: 'experiments', label: 'Benchmark' },
     { id: 'pipeline', label: 'Pipeline' },
     { id: 'design', label: 'Design' },
     { id: 'weights', label: 'Weights' },

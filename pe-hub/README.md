@@ -76,7 +76,7 @@ src/
 ### How the UI is structured
 
 - **Routing is state, not URLs.** `App.tsx` switches on a `HubSection`
-  (`home`, `database`, `ensemble`, `add-model`); the ensemble section switches
+  (`home`, `database`, `ensemble`); the ensemble section switches
   again between `benchmark`, `design`, `train`, `ensemble` and `docs`. There is
   no react-router, so deep links are not available.
 - **Backends are gated on health.** `ServiceHealthProvider` polls each backend

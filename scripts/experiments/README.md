@@ -23,6 +23,7 @@ Three layers, so a run can be traced from the shell command down to the code:
 Multi-step experiments get their own subdirectory with numbered stage scripts and
 a `run_all.sh`: [`pridict2-reproduction/`](pridict2-reproduction/README.md),
 [`scratch-benchmark/`](scratch-benchmark/README.md),
+[`pe-uncert-benchmark/`](pe-uncert-benchmark/README.md),
 [`datasheet-benchmark/`](datasheet-benchmark/README.md).
 
 Runs are seeded (`SPLIT_RANDOM_STATE` for splits, the training `seed`

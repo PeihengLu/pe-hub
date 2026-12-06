@@ -43,12 +43,12 @@ export default function DocumentationPage() {
             page). Rows with <code>split=test</code> are used for evaluation.
           </p>
 
-          <h3>Experiments</h3>
+          <h3>Benchmark</h3>
           <p>
-            The Experiments page designs a model × datasheet matrix: holdout 70/15/15, several
-            split seeds, and an Optuna search per seed. Each run lists the cell line, PE system,
-            fixed training settings, and searched ranges. Recorded results can be selected and
-            plotted as Pearson and Spearman heatmaps.
+            The Benchmark page designs a model × datasheet matrix: holdout 70/15/15, several
+            split seeds, and an Optuna search per seed. Export runnable local or cluster
+            scripts, rsync results into your configured experiments directory, and plot
+            recorded or synced Pearson and Spearman heatmaps.
           </p>
 
           <h3>Evaluate</h3>

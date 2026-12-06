@@ -53,4 +53,13 @@ def model_baseline_hyperparameters(model_name: str) -> Dict[str, Any]:
             "loss_func": "MSEloss",
             "y_ref": ["averageedited"],
         }
+    if name == "pe_uncert":
+        return {
+            "epochs": 100,
+            "batch_size": 32,
+            "lr": 6e-4,
+            "weight_decay": 0.0,
+            "dropout": 0.0,
+            "early_stopping_patience": 10,
+        }
     return {}

@@ -48,15 +48,14 @@ export function PipelineNodeShell({
         {subtitle && <p className="text-sm font-semibold text-ink truncate">{subtitle}</p>}
       </button>
 
-      <div className="relative px-3 py-2 space-y-1">
-        {inputs.map((port, index) => (
-          <div key={port.id} className="flex items-center gap-2 text-[11px] text-ink-muted">
+      <div className="py-2 space-y-1">
+        {inputs.map((port) => (
+          <div key={port.id} className="relative flex items-center gap-2 px-3 text-[11px] text-ink-muted">
             <Handle
               type="target"
               id={port.id}
               position={Position.Left}
               style={{
-                top: 52 + index * 22,
                 background: PORT_COLORS[port.port],
                 width: 10,
                 height: 10,
@@ -67,12 +66,12 @@ export function PipelineNodeShell({
           </div>
         ))}
 
-        {children}
+        {children && <div className="px-3">{children}</div>}
 
-        {outputs.map((port, index) => (
+        {outputs.map((port) => (
           <div
             key={port.id}
-            className="flex items-center justify-end gap-2 text-[11px] text-ink-muted"
+            className="relative flex items-center justify-end gap-2 px-3 text-[11px] text-ink-muted"
           >
             <span>{port.label}</span>
             <Handle
@@ -80,7 +79,6 @@ export function PipelineNodeShell({
               id={port.id}
               position={Position.Right}
               style={{
-                top: 52 + index * 22,
                 background: PORT_COLORS[port.port],
                 width: 10,
                 height: 10,

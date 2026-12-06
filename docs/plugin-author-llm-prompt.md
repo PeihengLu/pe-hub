@@ -260,6 +260,27 @@ Environment variable `WEIGHTS_ROOT` points at the runtime registry; do not hardc
 | PE Ensemble | `wrapper.py` | Train, predict, benchmark, CLI |
 | Both | `manifest.yaml` | Contract, hyperparameters, weight ids |
 
+## Harness and packaging rules
+
+These are required. The template's toy `feature` column does not show them.
+
+- Put third-party model code inside the bundle (importable from `wrapper.py`) or assume it is already installed. There is no `pip install` at upload time.
+- `predict()` returns one float per row. If the model emits a distribution, report the manifest label (for example the edited fraction) and read that same column in `evaluate()`.
+- Standardized locations are interval endpoints: `protospacer_location_l` / `protospacer_location_r`, and the same pair for `pbs_` and `rtt_`. They are not binary masks. Build masks or `"[start, end]"` strings in `convert()`.
+- Pad or truncate sequences in `convert()` when the model needs a fixed length. The smoke fixture includes short sequences.
+- If `averageunedited` / `averageindel` are absent, derive them. A typical fallback is unedited = `1 - editing_efficiency` and indel = `0`.
+- `train()` must honor `hyperparameters["epochs"]`. Validation calls `train(df, hyperparameters={"epochs": 1})` on two rows with a 120 second CPU timeout. Manifest defaults can stay at the real training values.
+- Zip members sit at the archive root: `cd <plugin_name> && zip -r ../<plugin_name>.zip .`
+- Pretrained weights are optional. The smoke eval loads the file `save_to_registry` just wrote when the bundle has no `weights:` section.
+
+## Promote to a vendor model
+
+After the bundle is active, run **Make vendor** on Add Model or `peen plugins promote <name>`. That moves `plugins/<name>/` to `vendor/plugins/<name>/` and sets `distribution: vendor`. Do not put it in `vendor/models/`; that directory is the upstream checkout for the built-in models. `plugins/` is only the local workspace.
+
+Then commit `vendor/plugins/<name>/` (manifest, convert, wrapper, vendored package, and `.state.json` with `"status": "active"`) in a pull request. Do not add a `ModelSpec` in `registry.py`. Existing builtins stay as they are.
+
+Vendor bundles load on a fresh clone and cannot be deleted from Add Model. See `vendor/plugins/pe_uncert/` for a worked example (crispAIPE).
+
 ## After generation: local checklist
 
 1. `name` in manifest matches directory name.
@@ -281,7 +302,7 @@ Or copy to `plugins/<name>/` on the server and activate via API.
 
 ```bash
 export PLUGINS_ROOT=/path/to/plugins
-python -m pe_ensemble.train_models \
+peen train \
   --model my_model \
   --dataset-id <pe_db_dataset_id> \
   --hyperparameters-json '{"epochs": 10, "lr": 0.001}'
@@ -313,4 +334,5 @@ Pretrained weights to ship: `[yes/no, ids and filenames]`
 
 - The block above is self-contained; researchers can paste model code and get upload-ready files.
 - Point them to `plugins/_template/` for a minimal starting tree.
-- Validation failures usually mean: row count mismatch in `convert`, missing abstract methods, or `load_weights_by_name` cannot find artifacts under `weights/<id>/`.
+- Validation failures usually mean: row count mismatch in `convert`, missing abstract methods, `train()` ignoring `epochs` or timing out, non-finite pearson/spearman on two rows, or `load_weights_by_name` cannot find artifacts under `weights/<id>/`.
+- Worked vendor bundle: `vendor/plugins/pe_uncert/`.

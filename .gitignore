@@ -15,6 +15,13 @@ services/*/build/
 # Local Oxford ARC paths / email (copy from env.sh.example)
 scripts/cluster/oxford-arc/env.sh
 
+# Local plugin uploads. Shipped models live in vendor/plugins/.
+/plugins/*
+!/plugins/README.md
+!/plugins/_template/
+!/plugins/_template/**
+!/plugins/.gitkeep
+
 # Training scratch (PRIDICT2 fold checkpoints, etc.)
 /artifacts/
 
@@ -33,5 +40,7 @@ scripts/cluster/oxford-arc/env.sh
 
 /scripts/experiments/scratch-benchmark/state
 /scripts/experiments/scratch-benchmark/results
+/scripts/experiments/pe-uncert-benchmark/state
+/scripts/experiments/pe-uncert-benchmark/results
 /scripts/experiments/base-model-eval/results
 .tools/

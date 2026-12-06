@@ -21,10 +21,11 @@ from .dataset_key import dataset_preset_key
 from .hyperparameter_presets import preset_path_for_model, write_dataset_preset
 from .runner import TrainingError, execute_training
 from .search_spaces import (
-    get_search_space,
+    SearchSpaceSpec,
     materialize_hyperparameters,
+    resolve_search_space,
     resolve_study_name,
-    search_space_fingerprint,
+    search_space_fingerprint_for_spec,
     suggest_trial_hyperparameters,
 )
 from .tune_jobs import (
@@ -92,13 +93,14 @@ def _bind_study_identity(
     model_name: str,
     seed: Optional[int],
     split_fingerprint: Optional[str],
+    space: Optional[SearchSpaceSpec] = None,
 ) -> str:
     name = base_name
     if seed is not None:
         name = apply_seed_study_suffix(name, seed)
     if split_fingerprint:
         name = apply_split_study_suffix(name, split_fingerprint)
-    return resolve_study_name(name, model_name)
+    return resolve_study_name(name, model_name, space=space)
 
 
 def _log(message: str, *, job_id: Optional[str]) -> None:
@@ -170,7 +172,12 @@ def execute_tuning(
             mark_running(job_id)
 
         optuna.logging.set_verbosity(optuna.logging.WARNING)
-        space = get_search_space(training.model_name)
+        optimizer_name = (training.hyperparameters or {}).get("optimizer")
+        space = resolve_search_space(
+            training.model_name,
+            optimizer_name=str(optimizer_name) if optimizer_name else None,
+            param_overrides=request.search_space_overrides,
+        )
         seed = _seed_from_tuning_request(request)
         split_fp = _split_fingerprint_from_training(training, seed=seed)
         base_study_name = request.study_name or _default_study_name(request)
@@ -179,12 +186,13 @@ def execute_tuning(
             model_name=training.model_name,
             seed=seed,
             split_fingerprint=split_fp,
+            space=space,
         )
         storage = request.study_storage or _default_study_storage(
             study_name,
             tuning_studies_root(),
         )
-        expected_fingerprint = search_space_fingerprint(training.model_name)
+        expected_fingerprint = search_space_fingerprint_for_spec(space)
 
         _log(
             f"Starting Optuna study {study_name!r} ({request.n_trials} trials, "
@@ -226,7 +234,9 @@ def execute_tuning(
         def objective(trial: "optuna.Trial") -> float:
             if job_id and is_cancel_requested("tune", job_id):
                 raise JobCancelledError(f"Tuning job {job_id} cancelled")
-            suggested = suggest_trial_hyperparameters(training.model_name, trial)
+            suggested = suggest_trial_hyperparameters(
+                training.model_name, trial, space=space
+            )
             fixed = dict(training.hyperparameters or {})
             trial_params = {**suggested, **fixed}
             result = run_tuning_trial(
@@ -282,6 +292,7 @@ def execute_tuning(
         best_params = materialize_hyperparameters(
             training.model_name,
             dict(best.params),
+            space=space,
         )
         best_params.update(dict(training.hyperparameters or {}))
         # Checkpoint IDs are run-specific; keep load_pretrained in the preset but

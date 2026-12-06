@@ -7,6 +7,7 @@
 \linenumbers
 
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{amsmath}
 \usepackage[sorting=none]{biblatex}
 \usepackage{hyperref}
@@ -39,7 +40,7 @@
 
 \begin{abstract}
 
-Prime editing can install substitutions, insertions, and deletions without double-strand DNA breaks, but its efficiency depends strongly on pegRNA sequence, edit type, and experimental context. Although several predictive models have been published, differences in datasets, input representations, checkpoints, and evaluation protocols make their performance difficult to compare. Here, I present PE Hub, a unified platform for curating prime-editing data and benchmarking, training, and combining pegRNA efficiency models. PE Hub comprises a database that standardizes approximately 756,000 pegRNA--target pairs from seven studies, a model service integrating DeepPrime, OPED, PRIDICT2, and OptiPrime, and a web interface and command-line workflow for reproducible experiments. Model-specific input conversion, locus-grouped partitioning, checkpoint provenance, and protospacer-level leakage checks enable comparisons across heterogeneous datasets while retaining each model's native representation. Evaluation of published checkpoints reproduced closely matched reported results, including DeepPrime on its ClinVar test set ($r=0.834$), PRIDICT2 on Library-Diverse in HEK293T ($r=0.895$) and K562 ($r=0.700$), and OPED on the Anzalone PE2 dataset ($r=0.46$). Cross-dataset performance was substantially less consistent and varied with edit length, mismatch-repair context, target representation, as well as cell line, and filtering for conventionally well-designed pegRNAs did not systematically improve model correlations. Under a shared from-scratch training protocol, DeepPrime and PRIDICT2 generally outperformed OPED on large HEK293T reporter datasets. Finally, an end-to-end reproduction of the PRIDICT2 ensemble achieved $r=0.896$ and $\rho=0.916$ in HEK293T and $r=0.620$ and $\rho=0.795$ in K562. These results show that reported model performance is highly dependent on evaluation domain and protocol, and establish PE Hub as a reproducible framework for assessing and developing prime-editing prediction models.
+Prime editing can install substitutions, insertions, and deletions without double-strand DNA breaks, but its efficiency depends strongly on pegRNA sequence, edit type, and experimental context. Although several predictive models have been published, differences in datasets, input representations, checkpoints, and evaluation protocols make their performance difficult to compare. Here, I present PE Hub, a unified platform for curating prime-editing data and benchmarking, training, and combining pegRNA efficiency models. PE Hub comprises a database that standardizes approximately 756,000 pegRNA--target pairs from eight studies, a model service integrating DeepPrime, OPED, PRIDICT2, and OptiPrime, and a web interface and command-line workflow for reproducible experiments. Model-specific input conversion, locus-grouped partitioning, checkpoint provenance, and protospacer-level leakage checks enable comparisons across heterogeneous datasets while retaining each model's native representation. Evaluation of published checkpoints reproduced closely matched reported results, including DeepPrime on its ClinVar test set ($r=0.834$), PRIDICT2 on Library-Diverse in HEK293T ($r=0.895$) and K562 ($r=0.700$), and OPED on the Anzalone PE2 dataset ($r=0.46$). Cross-dataset performance was substantially less consistent and varied with edit length, mismatch-repair context, target representation, as well as cell line, and filtering for conventionally well-designed pegRNAs did not systematically improve model correlations. Under a shared from-scratch training protocol, DeepPrime and PRIDICT2 generally outperformed OPED on large HEK293T reporter datasets. Finally, an end-to-end reproduction of the PRIDICT2 ensemble achieved $r=0.896$ and $\rho=0.916$ in HEK293T and $r=0.620$ and $\rho=0.795$ in K562. These results show that reported model performance is highly dependent on evaluation domain and protocol, and establish PE Hub as a reproducible framework for assessing and developing prime-editing prediction models.
 
 \end{abstract}
 
@@ -64,7 +65,7 @@ Whereas CRISPR-Cas9 typically introduces double-strand breaks, and base editors 
 This versatility depends on two additions to the CRISPR-Cas9 architecture.
 The editor protein fuses a Cas9 nickase to a reverse transcriptase, and the prime editing guide RNA~(pegRNA) extends the conventional spacer and scaffold with a 3$'$ module comprising a primer-binding site~(PBS), which anneals to the nicked DNA strand, and a reverse-transcriptase template~(RTT) that encodes the desired edit~\cite{anzaloneSearchandreplaceGenomeEditing2019}.
 
-\begin{figure}[ht]
+\begin{figure}[H]
     \centering
     \includegraphics[width=0.95\linewidth]{diagrams/illustration/prime editing process.pdf}
     \caption{Prime editing components and mechanism~\cite{anzaloneSearchandreplaceGenomeEditing2019}.
@@ -120,96 +121,27 @@ Large-scale prime editing studies have produced a growing body of data, but diff
 
 PE-DB focuses on datasets suitable for training and benchmarking efficiency predictors. Small datasets from studies of specific prime editing systems, such as Nelson et al.\cite{nelsonEngineeredPegRNAsImprove2022}, are therefore not included in this project.
 
-However, widely used validation datasets such as Anzalone et al.\cite{anzaloneSearchandreplaceGenomeEditing2019} are retained despite their small size because they are frequently used to validate published prediction models.
+However, widely used validation datasets such as Anzalone et al.\cite{anzaloneSearchandreplaceGenomeEditing2019} are retained despite their small size because they are frequently used to validate published prediction models. Fei et al.\cite{feiMismatchPrimeEditing2025} are retained similarly as a paired standard-versus-mpegRNA PE2 endogenous check.
 
 \subsubsection{Data Source}
 
-The database brings together six large-scale studies spanning several prime editor variants, cell lines, and experimental settings, plus the Anzalone et al.\ 2019 endogenous validation set:
+PE-DB registers eight studies (\autoref{app:studies}, \autoref{app:datasets}): Anzalone et al.\ 2019, retained as a small endogenous validation set; Fei et al.\ 2025, retained as a paired standard-versus-mpegRNA PE2 endogenous verification set; Kim et al.\ 2021 (DeepPE); Yu et al.\ 2023 (DeepPrime); Koeppel et al.\ 2023 (MinsePIE); Schwank et al.\ 2023 (PRIDICT1); Mathis et al.\ 2024 (PRIDICT2); and Hsu et al.\ 2026 (OptiPrime). Delivery, target context, conversion support, and the counts that do not appear in \autoref{fig:data_composition} are in the dataset catalog. Placements that are not in the deposited tables are in \autoref{app:reconstruction}.
 
-\begin{enumerate}
-    \item \textbf{Anzalone et al. 2019}
-
-    Anzalone et al.\cite{anzaloneSearchandreplaceGenomeEditing2019} introduced prime editing and reported arrayed PE2/PE3 efficiencies at a small number of endogenous genomic loci (primarily HEK293T). It remains a standard external validation resource for published predictors (Easy-Prime, PRIDICT, DeepPrime, among others) despite its small size. PE-DB stores the Li et al.\ (Easy-Prime) reformatting of those experiments as \nolinkurl{anzalone-endo}: replicate-averaged HEK293T PE2 ($n = 199$) and PE3 ($n = 278$) pegRNAs. Standardization expands each design onto a sense-oriented hg38 window large enough for vendor protocols: DeepPrime crops a real 74\,bp PE-core layout from the Easy-Prime amplicon (no 3$'$ \texttt{N} pad), and OPED receives Liu's 350\,bp BLAT-style window (165\,bp upstream of the spacer + 20 + 165\,bp down) cached from local hg38 spacer matches.
-
-    \item \textbf{Kim et al. 2021}
-
-    Kim et al.\cite{kimPredictingEfficiencyPrime2021} conducted one of the first big-data studies on prime editing efficiency, performing a high-throughput evaluation of PE2 activity using 54,836 pairs of pegRNAs and target sequences in HEK293T cells. The study identified factors affecting PE2 efficiency and developed three computational models (including the deep learning model DeepPE) to predict pegRNA efficiency. The data are organized into four datasets in the database from their original two libraries.
-
-    The main library \nolinkurl{deeppe-ht} contains approximately 43,000 pegRNAs from  library~1, which focused on a G$\to$C substitution at reverse transcriptase template position +5. These pegRNAs and their corresponding synthetic target sequences were delivered via lentiviral reporters --- each construct pairs the pegRNA with an artificial target cassette rather than an endogenous genomic locus.
-
-    Library~2 is split into an edit-type subset \nolinkurl{deeppe-type}, which evaluates how different mutation types (substitutions, insertions, deletions) affect PE2 efficiency, and an edit-position subset \nolinkurl{deeppe-position}, which evaluates how the position of the edit within the reverse transcriptase template affects efficiency. Both subsets use the same lentiviral reporter system in HEK293T cells with PE2.
-    The exported HEK293T--PE2 sheets contain 4{,}178 rows in \nolinkurl{deeppe-type} and 1{,}974 in \nolinkurl{deeppe-position}; \nolinkurl{deeppe-ht} contains 43{,}149 rows, after removing entries without a numeric efficiency measurement.
-
-    A separate endogenous validation dataset \nolinkurl{deeppe-endo} contains arrayed pegRNA experiments at native genomic loci in HEK293T, HCT116, and MDA-MB-231 cells, where both pegRNAs and PE2 were delivered by plasmid transfection. Editing efficiencies are averaged across biological and technical replicates (BR1--BR2 $\times$ TR1--TR2).
-
-    \item \textbf{Yu et al. 2023}
-
-    As a follow-up study to Kim et al. 2021, Yu et al.\cite{yuPredictionEfficienciesDiverse2023} systematically evaluated prime editing efficiencies for a much larger number of pegRNA--target pairs (338,996 pegRNA--target pairs, including 3,979 epegRNAs) in an error-free manner across eight PE systems and seven cell types.
-
-    The main ClinVar library \nolinkurl{deepprime-clinvar} contains approximately 259,000 pegRNA--target pairs designed around ClinVar pathogenic variants. Efficiencies were measured on synthetic 74~bp target contexts via a plasmid-based assay similar to Kim et al. 2021. 
-
-    The fine-tuning datasets \nolinkurl{deepprime-small} are smaller datasets that span multiple PE systems (PE2, PE2max, PE4max, NRCH-PE2, NRCH-PE2max, NRCH-PE4max, among others) and cell types (HEK293T, A549, DLD1, HeLa, MDA-MB-231, HCT116, and NIH3T3).
-
-    Two off-target datasets are also stored in the database: a mismatch library \nolinkurl{deepprime-off} and its sub-pools \nolinkurl{deepprime-off-subpool}, which profile PE editing efficiencies at mismatched target sites.
-
-    \item \textbf{Koeppel et al. 2023}
-
-    Koeppel et al.\cite{koeppelPredictionPrimeEditing2023} focused specifically on prime editing insertion efficiency, designing a library of 3,604 insertion sequences of various lengths (1--69~nt) and measuring their insertion frequencies at four endogenous genomic target sites (HEK3, EMX1, FANCF, and the safe-harbor CLYBL locus) in three human cell lines (HEK293T, HAP1, and HAP1 $\Delta$MLH1). 
-
-    MinsePIE data are split into five catalog datasets by library design and delivery:
-    \nolinkurl{library-insert-set12} (Set~1/2 pooled screens),
-    \nolinkurl{library-insert-18nt} (18~nt insertion library),
-    \nolinkurl{library-insert-codon-variant} (endogenous barnacle tagging),
-    \nolinkurl{library-insert-codon-hek3} (codon validation at HEK3), and
-    \nolinkurl{library-insert-piggybac} (Set~1 screens in HAP1 with PiggyBac-integrated PE2).
-    Only 19 out of 33 sets of experimental data from the study were recorded into the database, as the experimental results for the additional validation experiments could not be located.
-
-    \item \textbf{Schwank et al. 2023}
-
-    Schwank et al.\cite{schwankgeraldPredictingPrimeEditing2023} performed a high-throughput screen analyzing prime editing outcomes of 92,423 pegRNAs targeting a highly diverse set of 13,349 human pathogenic mutations, including base substitutions, insertions, and deletions.
-
-    The main library \nolinkurl{library1} uses a self-targeting lentiviral reporter format in HEK293T cells that is also similar to Kim et al. 2021. The pegRNAs were delivered by lentiviral transduction and PE2 was delivered by plasmid transfection.
-
-    The secondary dataset \nolinkurl{library2} is a disease-focused subscreen of the same lentiviral reporter format across HEK293T, U2OS, and K562 (with and without MMR inhibition by co-transfecting dominant-negative MLH1). The library2-invivo dataset validates the same pegRNA set in GFP+ sorted mouse liver via adenoviral delivery of both pegRNAs and PE2.
-
-    A separate endogenous validation dataset \nolinkurl{pridict1-endo} contains arrayed pegRNA experiments at 15 genomic loci in HEK293T and K562 (three pegRNAs per locus from library~1: the endogenous-target pegRNA, \emph{endo}, plus the highest- and lowest-PRIDICT-scoring candidates, \emph{best} and \emph{worst}). Edit types are taken from the authors' endogenous CRISPResso batch amplicons (PRIDICT supplementary files): 44 pegRNAs install a 1-bp substitution and locus~3 uses a 10-bp deletion; there are no insertion edits in this validation set.
-
-    \item \textbf{Mathis et al. 2024}
-
-    The library-diverse dataset extends the PRIDICT1 approach with a broader range of edit types, screened in HEK293T, K562, and K562 with co-transfected dominant-negative MLH1 (MLH1dn) using the same self-targeting lentiviral reporter system, with the same delivery method as PRIDICT1.
-
-    The library-diverse-invivo dataset validates a subset of the diverse-library pegRNAs at endogenous mouse liver loci in vivo, where both pegRNAs and PE were delivered via adenoviral vectors. This provides an important cross-context validation for computational predictions trained on in vitro reporter data.
-
-    Additionally, a TRIP (Thousands of Reporters Integrated in Parallel) analysis dataset profiles editing at 1,202 endogenous genomic integration sites in K562 cells, providing the chromatin context data used to train their ePRIDICT model. Every integration was edited with the same prime-editing pegRNA (\nolinkurl{TRIP\_pegRNA\_GtoC}), a uniform 1-bp G$\to$C substitution. 
-
-    \item \textbf{Hsu et al. 2026}
-
-    Hsu et al.\cite{hsuMechanisticMachineLearning2026}  performed two large paired pegRNA--target lentiviral reporter screens in HEK293T (partially mismatch-repair deficient) and HeLa (mismatch-repair proficient) cells, measuring editing with both PE2 and PE4. In both screens, pegRNA--target pairs were packaged into lentiviral libraries and transduced at low multiplicity of infection (MOI~$<0.3$); after selection for integrated library members, cells were transfected with PE construct plasmids (PEmax) to induce editing.
-
-    The \nolinkurl{lib-mmr} library  comprises ${\sim}$9,964 pegRNAs targeting 200 randomly selected exonic sites with diverse edit types, including single and multi-base substitutions, insertions, deletions, and PAM edits. The supplementary table also lists 36 additional pegRNAs with \nolinkurl{Design category = Endogenous}; these are positive controls whose sequences were previously used to edit endogenous loci (RNF2, FANCF, HEK3, APOE, HBB, CDKL5, PRNP, and HEXA), but in this study they were assayed in the same lentiviral reporter format as the rest of Lib-MMR, not to be confused with the endogenous edits performed in the studies like MinsePIE. PE DB stores them separately as \nolinkurl{lib-mmr-controls} so that users can include or exclude reference pegRNAs without mixing them into the primary MMR diversity library.
-
-    The \nolinkurl{lib-cv} library contains 10,406 pegRNAs designed to correct 944 ClinVar pathogenic variants, including up to nine silent edit combinations per variant to evade mismatch repair.     Like Lib-MMR, Lib-CV uses the lentiviral pegRNA--target reporter system with PE2/PE4 plasmid transfection in HEK293T and HeLa. Across the two libraries, the authors report 74,769 editing measurements spanning 1,290 unique target sites in these four cell-line/PE-system combinations. 
-
-\end{enumerate}
-
-\begin{figure}[ht]
+\begin{figure}[H]
     \centering
     \includegraphics[width=\linewidth]{diagrams/data_composition.png}
     \caption{Composition of the data from the studies. \textbf{A.} Edit length (log scale). \textbf{B.} Edit type: `sub' substitutions, `ins' insertions, `del' deletions. \textbf{C.} Edit scope: off-target designs use a pegRNA against a non-matching target. \textbf{D.} Experimental method. \textbf{E.} Target context. \textbf{F.} pegRNA delivery. \textbf{G.} PE delivery. Bars are stacked by source study.}
     \label{fig:data_composition}
 \end{figure}
 
-\autoref{fig:data_composition} summarizes the catalogued measurements: 756,341 pegRNA--target pairs across seven studies. About two-thirds of designs install a 1~bp edit (512,055; panel~A), and substitutions dominate the collection (451,156), followed by insertions (202,663) and deletions (102,522; panel~B). DeepPrime and PRIDICT2 cover all three edit types. PRIDICT2 includes edits of 1--15~bp, compared with 1--3~bp in the main DeepPrime library and up to 6~bp in its fine-tuning subsets. Longer events, including an 18-nt insertion library and insertions of up to 69~bp, come almost entirely from MinsePIE.
+\autoref{fig:data_composition} summarizes the catalogued measurements: 756,438 pegRNA--target pairs across eight studies. About two-thirds of designs install a 1~bp edit (512,152; panel~A), and substitutions dominate the collection (451,253), followed by insertions (202,663) and deletions (102,522; panel~B). DeepPrime and PRIDICT2 cover all three edit types. PRIDICT2 includes edits of 1--15~bp, compared with 1--3~bp in the main DeepPrime library and up to 6~bp in its fine-tuning subsets. Longer events, including an 18-nt insertion library and insertions of up to 69~bp, come almost entirely from MinsePIE.
 
-The remaining panels show how these measurements were collected. Nearly all pairs are on-target (720,421 versus 35,920 off-target mismatch reporters from DeepPrime; panel~C) and were assayed in vitro (736,786 versus 19,555 in vivo mouse-liver measurements from the PRIDICT studies; panel~D). Endogenous chromosomal contexts account for 61,941 pairs, against 694,400 synthetic reporter designs (panel~E). pegRNAs were delivered mainly by plasmid transfection (395,096) or lentivirus (341,690); the in vivo subset used adenovirus (19,555; panel~F). The prime editor itself is almost always transfected as plasmid (723,516); the remainder are adenoviral (19,555) or PiggyBac-integrated PE2 in HAP1 (13,270; panel~G).
+The remaining panels show how these measurements were collected. Nearly all pairs are on-target (720,518 versus 35,920 off-target mismatch reporters from DeepPrime; panel~C) and were assayed in vitro (736,883 versus 19,555 in vivo mouse-liver measurements from the PRIDICT studies; panel~D). Endogenous chromosomal contexts account for 62,038 pairs, against 694,400 synthetic reporter designs (panel~E). pegRNAs were delivered mainly by plasmid transfection (395,193) or lentivirus (341,690); the in vivo subset used adenovirus (19,555; panel~F). The prime editor itself is almost always transfected as plasmid (723,613); the remainder are adenoviral (19,555) or PiggyBac-integrated PE2 in HAP1 (13,270; panel~G).
 
 
 \subsubsection{Data Storage}
 
-Since the project is distributed using GitHub, we needed to work around the 100 MB per file limit to avoid using Git LFS(Large File Storage) and incurring substantial charges.
-The original TSV, CSV, and XLSX files are retained as source data. When PE-DB is initialized, these files are exported into experiment-specific CSV tables and standardized as Parquet files. A persistent SQLite catalog stores the associated metadata and file paths, while individual editing measurements are loaded from the tables as needed.
-
-Usage of DVC is recommended for storing and synchronizing experimental data alongside `rsync', especially when working on clusters as they offer storage that can be used for DVC store. It would require you to create a new fork of this project since it needs to work with git, but the ability to version control the training and evaluation data is a great advantage. An example of setting up DVC to work on Oxford ARC Cluster has been provided in \nolinkurl{scripts/cluster/oxford-arc/setup_dvc_remote.sh}.
+Source tables remain TSV, CSV, or XLSX. Initialization writes one CSV per experiment and a PE-core Parquet table; a SQLite catalog stores metadata and paths, and measurement rows are loaded only when a query needs them. The directory layout and regeneration commands are in \autoref{app:api}. Versioning of those artifacts with DVC, including the Oxford ARC remote, is in \autoref{app:deployment}.
 
 \subsubsection{Data Formatting}
 
@@ -230,23 +162,7 @@ The shared PE-core schema for library studies using synthetic reporter cassettes
     \item optional author fold identifier if the authors explain the data split in any part of the study (\nolinkurl{original\_fold}).
 \end{itemize}
 
-Endogenous sheets use the same PE-core columns, but with additional columns for the genomic coordinates and the reference window. When a genomic reference window can be cached, the aligned WT/Mut pair is embedded in a target-strand context sized for the study: the shared endo PE-core uses 200~bp with the 20-nt protospacer at offset 90, while Anzalone OPED evaluation expands to Liu's 350~bp layout (spacer at offset 165) to match their protocol. Those windows are large enough that later DeepPrime and PRIDICT crops do not have to invent 3$'$ DNA, and OPED can consume the full available WT without padding. Eight nullable \nolinkurl{endo\_*} columns record assembly, chromosome, a 0-based half-open genomic interval (typically the protospacer), strand, what the interval anchors, a provenance string, and an optional locus label. Gene, chromatin, and expression annotations are not stored, since they can be recovered later from coordinates and cell-line context.
-
-For PRIDICT1 \nolinkurl{library2-invivo}, coordinates and reference windows are both keyed by variant \nolinkurl{Name}. The sheet has 179 unique Names, and 167 of them are placed on hg38 or mm39. Human ClinVar HGVS names are placed with Ensembl VEP. Every other human Name needs a unique exact match of its deposited protospacer on local hg38, and each mouse ortholog needs the same match on local mm39. Twelve Names stay unplaced. Eight are ribosomal-protein edits (\nolinkurl{RPL}/\nolinkurl{RPS}) whose 20-nt protospacer is not a unique hg38 hit: the column adds a non-genomic 5$'$ G in front of the 19~nt cassette spacer, and several of these sequences occur at more than one locus. Four are mouse orthologs with no unique hit in the local mm39 FASTAs, which contain only chr10 and chrX. One further mouse Name does match chr10 and is counted among the 167.
-
-A 200~bp window is cached for a placed Name only when that 19~nt cassette spacer exact-matches the reference interval. This succeeds for 77 of the 167 Names. The other placed Names keep coordinates and no window, usually because a ClinVar spacer carries the pathogenic allele and so is not the reference sequence. The loci table stores one window per Name, while 110 Names are measured with two or three different spacers. At standardization a row is embedded in the cached window only when its own spacer matches that window to within two bases. Every other row keeps the author 99~bp cassette.
-
-MinsePIE requires additional reconstruction steps. Koeppel et al. reported insertion efficiencies at endogenous loci, but the supplementary tables identify each target only by a short name (HEK3, EMX1, FANCF, CLYBL, and so on) together with the pegRNA spacer, PBS, and homology-arm (HA) sequences from Supplementary Table~6 (ST6). No genomic coordinates or extended wild-type context windows are provided, so the wide target-strand sequences required by the shared PE schema must be reconstructed.
-
-During exportation, each MOESM5 experiment string is mapped to the corresponding ST6 pegRNA row so that spacer, PBS, HA, and annotated insertion position (\texttt{+N}) are attached to every measured insert. Where the HA encodes a non-\texttt{+1} insertion, an \texttt{-Ins-} marker splits the RTT-oriented HA into left and right segments; on the target strand these become the reverse complements of HA-right (immediately 3$'$ of the SpCas9 nick between protospacer positions 17 and 18) and HA-left (further 3$'$ of the insertion).
-
-The genomic anchors themselves were obtained by exact (and reverse-complement) mapping of the ST6 spacers onto GRCh38/hg38, since many author supplied location names are not conventional genomic sites. Classic PE-site coordinates cited elsewhere in the literature were checked and discarded when they did not contain the MinsePIE spacer: in particular, the HEK3 site used throughout the study maps to \textit{LINC01509} on chromosome~9 rather than the chromosome~11 locus often associated with HEK293 editing screens. For the 18-nt library, the Methods text places HEK3-S2--S6 within approximately 1~kb of that HEK3 anchor as per author's description; sites that differed from the reference by a single base (HEK3-S3/S5/S6 and some codon-variant pegRNAs) were placed by homology-arm context and the flanking sequence was patched so that the ST6 spacer sits at a fixed 90~bp offset within a 200~bp flank. The resulting loci table (\nolinkurl{MinsePIE\_genomic\_loci.json}) stores chromosome, 1-based spacer start, assembly strand, and the reference window for each of the 17 ST6 targets. Standardization then inserts the measured sequence at the nick/HA-derived edit position to produce length-matched WT (N-padded at the insertion) and Mut sequences on that 200~bp window, and records the corresponding hg38 protospacer interval.
-
-However, not every endogenous measurement can be placed in the extended PE-core format, some data remain catalogued but are excluded from conversion to the full PE-core standardized tables.
-
-The PRIDICT1 arrayed endogenous table (\nolinkurl{endogenous}) reports locus-level efficiencies and chromatin marks without pegRNA-linked WT/Mut sequences or geometry, so it is stored as a filter-only (partial) sheet. PRIDICT2 TRIP (\nolinkurl{trip-analysis}) records barcode, hg38 integration coordinate, and efficiency for 1{,}202 sites edited with the same G$\to$C pegRNA, but the deposited table does not include the pegRNA sequences; support for TRIP data is therefore also partial: integration coordinates are attached, but model-format export is disabled until the pegRNA can be reconstructed.
-
-PRIDICT2 \nolinkurl{library-diverse-invivo} is another special case. It reports endogenous editing efficiencies in mouse liver, but is standardized in the plain PE-core library schema without genomic coordinates or reference windows. The deposited 99~bp target contexts are already long enough for the supported model converters, and unlike MinsePIE---which required spacer mapping onto a handful of named loci to recover missing WT/Mut sequence---this sheet provides no locus anchors for ${\sim}$10{,}700 unique spacers across ${\sim}$18{,}000 measurements, making genome-wide placement impractical at that scale.
+Endogenous sheets add eight nullable \nolinkurl{endo\_*} columns: assembly, chromosome, a 0-based half-open genomic interval (typically the protospacer), strand, what the interval anchors, a provenance string, and an optional locus label. Gene, chromatin, and expression annotations are not stored. When a reference window can be cached, the aligned wild-type and mutant pair is embedded in it, so later crops do not have to invent flanking DNA. The shared endogenous window is 200~bp with the 20-nt protospacer at offset 90. Anzalone rows scored by OPED instead use Liu's 350~bp layout, with the spacer at offset 165. Sheets that cannot be reconstructed remain in the catalog as partial, filter-only tables. The placements themselves are in \autoref{app:reconstruction}.
 
 \subsubsection{Model-specific Feature Construction}
 
@@ -266,26 +182,14 @@ Converted frames are cached on disk with a converter revision check to avoid rep
 
 \subsubsection{Database Design}
 
-The catalog uses a hierarchical schema to separate publication-level information from experiment-specific metadata. Shared annotations are stored once at the appropriate level and inherited through the table relationships, reducing duplication while supporting detailed filtering.
+The catalog is four tables (\autoref{fig:database_er}). \textbf{Study} is the publication. \textbf{Dataset} holds the annotations shared across experiments in that publication: pegRNA and PE delivery, edit scope, experimental method, target context, and a \nolinkurl{standardizable} flag that distinguishes full PE-core conversion from filter-only support. \textbf{Scaffold} stores reusable pegRNA scaffold sequences. \textbf{Datasheet} is one exported table for one PE system in one cell line, and records the file path, sample count, and foreign keys to its dataset and scaffold. Row filters run only on datasheets whose metadata match the request. The measurement tables themselves stay in the CSV and Parquet files named by the catalog.
 
-\begin{figure}[ht]
+\begin{figure}[H]
     \centering
     \includegraphics[width=0.95\textwidth]{diagrams/illustration/database_er.png}
-    \caption{ER diagram of the implemented PE-DB catalog schema (\nolinkurl{study}, \nolinkurl{dataset}, \nolinkurl{scaffold}, \nolinkurl{datasheet})}
+    \caption{Catalog schema. A study owns datasets; a datasheet belongs to one dataset and one scaffold.}
     \label{fig:database_er}
 \end{figure}
-
-As shown in \autoref{fig:database_er}, the implemented catalog schema consists of four relational tables: \textbf{Study}, \textbf{Dataset}, \textbf{Scaffold}, and \textbf{Datasheet}.
-
-The \textbf{Study} table represents the publication level of the hierarchy and stores one row per source study. It contains a unique study name, optional publication date, and optional author string. Each study is linked to one or more datasets through a one-to-many relation.
-
-The \textbf{Dataset} table forms the intermediate layer and stores dataset-level metadata shared across many experiments. Implemented fields include dataset name, optional textual description, pegRNA delivery method, PE delivery method, edit scope, experimental method, target context, and the \nolinkurl{standardizable} flag. \nolinkurl{standardizable=True} means full conversion support to the shared standardized format, while \nolinkurl{standardizable=False} means partial support (entry-level fields only, for example PRIDICT2 TRIP dataset). A foreign key (\nolinkurl{study\_id}) links each dataset to its parent study.
-
-The \textbf{Scaffold} table stores pegRNA scaffold definitions as reusable reference records. Each scaffold has an explicit identifier, scaffold name, sequence, and optional description. This separates scaffold metadata from experiment-specific metadata and allows many datasheets to reuse the same scaffold entry.
-
-The experiment level is represented by the \textbf{Datasheet} table. Each datasheet points to one exported CSV file containing the data of one PE system targeting a specific cell line under the experimental condition specified in the \textbf{Dataset} table, and stores the additional metadata required by the API: file path, cell line, PE system, scaffold, number of samples, and an \nolinkurl{updated\_at} timestamp. Foreign keys (\nolinkurl{dataset\_id} and \nolinkurl{scaffold\_id}) connect each datasheet to both its parent dataset and scaffold record.
-
-The catalog contains the metadata needed to select experiments, while individual editing measurements remain in separate files. The catalog stores paths to the exported experiment tables, with standardized Parquet files used for filtering and model-format conversion. This keeps the relational catalog small and defers loading the larger measurement tables until they are needed. Filters on individual edits are only applied to the datasheets that meet the requested experimental conditions.
 
 \subsubsection{Filtering for well-designed pegRNAs}
 Hsu et al. \cite{hsuMechanisticMachineLearning2026} pointed out that existing datasets contain a large number of poorly designed pegRNAs that would never be used in practice by experienced technicians, thus the performance of existing models trained and benchmarked on these datasets is not representative of the real world performance and is potentially inflated with easily identifiable features that lead to poor editing efficiency.
@@ -304,13 +208,9 @@ Atomic rules are also available (\nolinkurl{pbs\_13}, \nolinkurl{rtt\_not\_c}, \
 
 \subsubsection{Data Retrieval and Interaction}
 
-PE-DB exposes the same catalog and filtering operations through two entry points that share one headless library (\nolinkurl{pe\_db.library}): a FastAPI HTTP service and the \nolinkurl{pedb} command-line interface. The web portal and PE Ensemble's HTTP path use the FastAPI routes, while \nolinkurl{pedb} and the \nolinkurl{peen} CLI call the library directly so batch jobs need no running PE-DB server.
+The HTTP service and the \nolinkurl{pedb} command-line interface call the same library (\nolinkurl{pe\_db.library}), so a batch job does not need a running server. Routes, filter fields, and an example export are in \autoref{app:api}. A formatted request first selects datasheets by catalog metadata, then applies row constraints (edit type, edit length, design rules) and a partition. Partial datasets can be browsed, but a model-format request skips any table that lacks the required sequences and reports why.
 
-The FastAPI app provides endpoints for browsing studies, datasets, datasheets, and scaffolds, retrieving summary statistics, and filtering experimental records. The \nolinkurl{pedb} CLI mirrors those query operations (\nolinkurl{pedb studies}, \nolinkurl{datasets}, \nolinkurl{datasheets}, \nolinkurl{scaffolds}, \nolinkurl{statistics}, \nolinkurl{filter}, \nolinkurl{formats}) and additionally covers administrative pipeline steps that are not exposed as HTTP routes---catalog seeding, raw export, standardization, single-sheet conversion, plugin reload, and formatted-cache clearing (\nolinkurl{pedb init}, \nolinkurl{export}, \nolinkurl{standardize}, \nolinkurl{convert}, and related commands).
-
-The shared filter path (\nolinkurl{GET /api/filter} and \nolinkurl{pedb filter}) first selects experiments by their catalog metadata, then applies row-level constraints such as edit type, edit length, and design rules. The resulting records can be returned in PE-core or converted to a supported model format. Partial datasets remain available for exploration, but model-format requests skip tables that lack the required sequence information and report the reason.
-
-PE-DB's filter function also assigns partitions before the model wrapper receives its input. Supported strategies are a two-way train/test holdout, a three-way train/validation/test holdout, and grouped cross-validation with an optional separate test holdout. Synthetic partitions shuffle target groups with a configurable random seed (default 42), so pegRNAs sharing a protospacer remain together. When datasheets are explicitly merged, group identifiers are reassigned from protospacer sequences across the merged collection before splitting. Author-provided partitions can be selected through \nolinkurl{original_fold}; the default request asks for an 80/20 holdout while preferring author folds, with $-1$ as the default author test identifier (a different identifier can select a PRIDICT2 held-out run). Author-fold assignments take precedence over synthetic fractions if user is requesting to use author-provided partitions.
+Partitions are protospacer-grouped, so pegRNAs that share a spacer stay together. The strategies are a two-way train/test holdout, a three-way train/validation/test holdout, and grouped cross-validation with an optional outer test set. The default seed is 42. Merged datasheets rebuild group identifiers from the protospacer before the split. When the request asks for author folds (\nolinkurl{original_fold}), those labels override the synthetic fractions. The default author test identifier is $-1$; a PRIDICT2 run index selects that cross-validation fold instead.
 
 Although the ability to join sheets from different studies is implemented, it is not always sensible to do so. The editing efficiency measurement produced by different studies under different experimental conditions is often not directly comparable on the same scale\cite{schwankgeraldPredictingPrimeEditing2023}.
 The studies also differ in how they report editing efficiency. Kim et al. set the standard of using the augmented editing efficiency measurement, which deducts the background editing rate from the total editing rate, for all of their datasets\cite{kimPredictingEfficiencyPrime2021,yuPredictionEfficienciesDiverse2023}. The background editing rate is the editing rate of the pegRNA in the absence of the target sequence, measured in 0-100 scale, thus the $\div 100$ in \autoref{eq:augmented-editing-efficiency}. This measurement method is also followed by the PRIDICT studies\cite{schwankgeraldPredictingPrimeEditing2023,mathisMachineLearningPrediction2024}. Koeppel et al., however, used the ratio of successful insertions over total insertions as the editing efficiency measurement. The background editing rate was not provided in the study and thus currently impossible to recover; this difference in label definition may contribute to differences in model performance across datasets. 
@@ -337,100 +237,58 @@ The benchmark includes predictors that score substitutions, insertions, and dele
 
 Within each lineage, the later model is the one included. DeepPrime\cite{yuPredictionEfficienciesDiverse2023} is the later model from the DeepPE group\cite{kimPredictingEfficiencyPrime2021}: it is trained on the ClinVar screen, covers all three edit types up to 3~bp, and provides fine-tunes for cell line and PE system. PRIDICT2\cite{mathisMachineLearningPrediction2024} is the later model from the PRIDICT group\cite{schwankgeraldPredictingPrimeEditing2023}: it uses attention-based bidirectional RNNs, extends edits to 15~bp, separates mismatch-repair contexts, and reports higher correlation than PRIDICT~v1 on the screens both models score. 
 
-These criteria leave three sequence models of different architecture---the OPED transformer\cite{liuDesignPrimeeditingGuide2023}, DeepPrime's convolutional--recurrent network, and the PRIDICT2 recurrent network with attention---and OptiPrime\cite{hsuMechanisticMachineLearning2026}, which obtains efficiency by integrating a prime-editing reaction scheme.
+These criteria leave three sequence models and one kinetic model (\autoref{fig:model-architectures}). Published correlations for the same checkpoints are reported only in Results, next to the PE Hub measurement.
 
-\begin{enumerate}
-    \item \textbf{DeepPrime}
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{diagrams/illustration/model_architectures.pdf}
+    \caption{Architectures scored in PE Hub. Sequence paths are blue, side features orange, and the fusion head grey. DeepPrime concatenates a convolutional--recurrent encoding of the one-hot target--pegRNA tensor with an MLP over 24 engineered features. PRIDICT2 runs separate bidirectional GRUs on the wild-type and edited contexts, attention-pools each under the full mask and again under the RTT mask, and decodes those four vectors together with an MLP embedding of sequence features. OPED encodes the target and decodes PBS and RT for each of three $k$-mer orders, then pools the decoder states. OptiPrime maps the heteroduplex through HetFormer and integrates the resulting pseudorates, with the other kinetic terms, as an ODE.}
+    \label{fig:model-architectures}
+\end{figure}
 
-    Yu et al.\cite{yuPredictionEfficienciesDiverse2023} developed DeepPrime as a hybrid convolutional and recurrent architecture that encodes inter-sequence features between the target DNA and pegRNA. One-hot target--pegRNA tensors are processed by a 2D/1D CNN stack followed by a bidirectional GRU, while 24 engineered sequence features (for example GC content, melting temperatures, and minimum folding energies) are passed through a multilayer perceptron; the two representations are concatenated to predict editing efficiency. The model was trained on ClinVar\_Train ($n = 259{,}910$), the training split of the 288{,}793-pair ClinVar library, allowing the model to generalize across substitutions, insertions, and deletions of up to 3~bp. The same study also introduced DeepPrime-FT, which fine-tunes the base model to 18 cell-line and PE-system combinations across seven cell types and eight PE variants.
-    
-    On the held-out ClinVar test set ($n = 28{,}883$), DeepPrime achieved Pearson $r = 0.84$ and Spearman $R = 0.86$; performance remained high across nine edit-type subsets ($r = 0.76$--$0.89$, median $0.81$; $R = 0.70$--$0.88$, median $0.83$). 
+\paragraph{DeepPrime.}
+One-hot target--pegRNA tensors (four channels) pass through a 2D convolution, a 1D convolution stack with pooling, and a bidirectional GRU. In parallel, 24 z-scored sequence features (lengths, edit indicators, GC content, melting temperatures, folding energies, and the DeepSpCas9 score) pass through a multilayer perceptron. The two vectors are concatenated. The head emits a non-negative efficiency. The released DeepPrime-FT checkpoints fine-tune this backbone on cell-line and PE-system subsets. Edits longer than 3~bp are outside the main ClinVar training support; the fine-tuning subsets extend to 6~bp.
 
-    \item \textbf{PRIDICTv2}
+\paragraph{PRIDICT2.}
+The wild-type context is embedded with base, spacer, PBS, and RT annotations. The edited context is embedded with base, PBS, and RT annotations. Each stream is a bidirectional GRU over packed lengths. Each GRU is summarized by two attention pools, one under the full-sequence mask and one under the RTT mask. Sequence features, including seven ViennaRNA minimum free energies, are embedded by a separate MLP. The decoder MLP takes the four pooled vectors and that feature embedding. The shipped PRIDICT2.0 score is the mean of two fine-tunes on Library-Diverse: Model~A, pretrained on PRIDICT library~1, and Model~B, pretrained on library~1 concatenated with DeepPrime ClinVar. Separate heads cover mismatch-repair-deficient HEK293T and mismatch-repair-proficient K562. The architecture accepts substitutions, insertions, and deletions up to 15~bp.
 
-    Mathis et al.\cite{mathisMachineLearningPrediction2024} extended the original PRIDICT framework with PRIDICT2.0, an ensemble of attention-based bidirectional recurrent neural networks. The model averages predictions from two components: one pretrained on PRIDICT library~1 and fine-tuned on the Library-Diverse screen, and another pretrained on the library~1 concatenated with DeepPrime ClinVar library before fine-tuning on Library-Diverse. Dual RNN encoders with attention layers process the wild-type and edited target sequence contexts separately, enabling predictions for substitutions, insertions, and deletions of up to 15~bp in mismatch-repair-deficient HEK293T, mismatch-repair-proficient K562, and K562 with co-transfected MLH1dn, as well as in vivo in mouse liver. 
-    
-    In grouped fivefold cross-validation on Library-Diverse, PRIDICT2.0 reached Spearman $R = 0.91$ / Pearson $r = 0.90$ in HEK293T and $R = 0.81$ / $r = 0.70$ in K562, outperforming PRIDICT~v1 on the same screens ($R = 0.83$ and $0.64$, respectively); gains were largest in K562 and for multi-base replacements and deletions.  Relative to PRIDICT~v1 ($R = 0.85$ / $r = 0.86$ on its 92{,}423-pegRNA Library~1)\cite{schwankgeraldPredictingPrimeEditing2023}, PRIDICT2.0 further generalized to longer edits and additional contexts. On endogenous and external sets it matched or exceeded PRIDICT~v1 (Mathis endogenous: HEK $R/r = 0.80/0.66$ vs.\ $0.81/0.69$, K562 $0.85/0.61$ vs.\ $0.69/0.48$; Anzalone HEK: $0.69/0.63$ vs.\ $0.47/0.47$).
+\paragraph{OPED.}
+A transformer encoder reads the unpadded wild-type target. PBS and RT decoders attend to that encoding. The shipped network repeats the encoder--decoder for 1-mers, 2-mers, and 3-mers, pools the decoder states, and maps the pooled vector to a scalar efficiency through fully connected layers. Because the encoder accepts variable length, short reporter windows are not padded and endogenous windows are passed through at the length PE-core stored.
 
-    \item \textbf{OPED}
-    
-    Liu et al.\cite{liuDesignPrimeeditingGuide2023} developed Optimized Prime Editing Design (OPED), an interpretable nucleotide language model that applies transfer learning to pegRNA efficiency prediction. A transformer encoder extracts features from the target sequence, while custom transformer decoders model the PBS and RT template sequences and their cross-sequence dependencies; attention weights provide post-hoc interpretability of individual nucleotide contributions. OPED was initially trained on the DeepPE high-throughput training set, then fine-tuned and validated on three held-out DeepPE subsets. 
+\paragraph{OptiPrime.}
+A heteroduplex of the unedited and edited DNA is encoded by HetFormer, which was pretrained on synthetic edits. The encoder and separate rate models supply pseudorates for steps of a prime-editing reaction scheme, including flap synthesis and mismatch repair. Those rates are integrated as an ordinary differential equation to the assay time, and the edited fraction at that time is the prediction. The base HetFormer weights were not released, so PE Ensemble loads the published checkpoints for evaluation and does not offer a from-scratch OptiPrime search.
 
-    On the HT-test, Type-test, and Position-test sets ($n = 4{,}457$, 403, and 200, respectively), OPED achieved Pearson $r = 0.769$, 0.612, and 0.628 and Spearman $R = 0.798$, 0.624, and 0.562; pegRNAs with higher predicted scores showed 8.0-, 3.1-, and 2.2-fold higher measured editing efficiencies. When retrained on the PRIDICT library~1 using their own training and validation splits, OPED reported $r = 0.912$ and $R = 0.905$ for editing efficiency and $r = 0.810$ and $R = 0.826$ for unintended editing rates on the test set ($n = 18{,}485$), consistently outperforming DeepPE, Easy-Prime, and PRIDICT. 
-
-    \item \textbf{OptiPrime}
-
-    Hsu et al.\cite{hsuMechanisticMachineLearning2026} developed OptiPrime as a mechanism-based model of prime editing efficiency. Deep networks and linear models predict pseudorates for individual steps of a postulated PE reaction graph (including flap synthesis and mismatch-repair terms); those rates enter a system of ordinary differential equations that is integrated to the assay timepoint to yield predicted editing efficiency. A heteroduplex encoder (HetFormer) is pretrained on 64~million synthetic edits before the full model is trained jointly on 297{,}962 efficiencies spanning 40 experimental contexts---the authors' Lib-MMR and Lib-CV lentiviral screens (74{,}769 measurements at 1{,}290 sites across HEK293T/HeLa $\times$ PE2/PE4) together with previously published PRIDICT library~1, DeepPrime ClinVar, and PRIDICT2 Library-Diverse data. 
-    
-    Evaluation uses fivefold cross-validation stratified by protospacer. On the datasets collected in that study, OptiPrime reached mean Pearson $r = 0.693$ and Spearman $\rho = 0.745$, significantly above DeepPrime-FT ($r = 0.325$, $\rho = 0.399$), PRIDICT2.0-HEK ($r = 0.426$, $\rho = 0.538$), and PRIDICT2.0-K562 ($r = 0.516$, $\rho = 0.590$). Held-out test sets for the four Lib-MMR/Lib-CV conditions translated to mean $r = 0.723$ and $\rho = 0.775$; the published HeLa PE2 and HeLa PE4 scatters report $r = 0.760$ / $0.803$ ($\rho = 0.798$ / $0.810$). On arrayed endogenous ATP1A3 correction sets, OptiPrime achieved $\rho = 0.604$ (D801N) and $0.599$ (L839P), with weaker sites ($0.326$ / $0.196$) improving to ${\sim}0.79$ after removing two spacers with poor Rule Set~3 scores, while PRIDICT2.0 and DeepPrime-FT stayed below $\rho = 0.43$ on every site. 
-\end{enumerate}
-
-The built-in registry contains these four model families. DeepPrime, OPED, and PRIDICT2 support custom training. However, the incorporation of OptiPrime in this project is partial. The HetFormer model's base weight was not provided in the study, and it is impractical for me to perform the base training again. As a result, only the evaluation capability of OptiPrime is available in PE-Ensemble.
-
-\subsubsection{Synchronizing PyTorch Versions}
-
-The three deep learning models originally targeted markedly different releases: DeepPrime\cite{yuPredictionEfficienciesDiverse2023} was built against PyTorch 1.10--1.11, OPED\cite{liuDesignPrimeeditingGuide2023} against PyTorch 1.6--1.8, and PRIDICTv2\cite{mathisMachineLearningPrediction2024} against PyTorch 2.0.1. This poses a challenge for running them within a shared environment.
-
-While DeepPrime and PRIDICTv2 distribute their weights as state dictionaries and consequently load without modification under a modern PyTorch, OPED's published checkpoint is a full pickled model that fails to deserialize under PyTorch~$\geq$~2.0. We therefore converted the OPED checkpoint once into a weights-only state dictionary (\nolinkurl{*\_weights.pt}) by loading the original object under a compatibility shim that maps its legacy module paths to the vendored implementation, extracting \nolinkurl{state\_dict()}, and re-serializing it. The OPED wrapper was then updated to load this portable artifact by default, deserializing it with \nolinkurl{weights\_only=True}.
+All four models load under one current PyTorch. DeepPrime and PRIDICT2 ship state dictionaries. OPED's published checkpoint is a pickled module that does not deserialize on PyTorch~2; it was converted once to a weights-only state dictionary (\autoref{app:impl}).
 
 \subsubsection{Preventing Data Leakage}
 
-Testing on target loci already encountered during training can inflate apparent predictive performance, even when the pegRNA designs differ. PE Ensemble therefore checks overlap at the protospacer level before evaluation.
+A test pegRNA at a protospacer seen in training is not an independent measurement, even when the PBS and RTT differ. Before evaluation, PE Ensemble hashes the upper-case wild-type protospacer of every requested row (\texttt{target\_uid}; the full wild-type sequence is the fallback when the spacer cannot be extracted) and compares it with the training loci stored in \nolinkurl{train_target_loci.json}. The check is exact overlap, not sequence similarity. Overlapping rows are dropped by default.
 
-To mitigate this, PE-Ensemble performs an automatic data-leak check before running evaluation. For each selected weight set, the service reads the training loci recorded in \nolinkurl{train_target_loci.json}; each locus is represented by a universal hash identifier (\texttt{target\_uid}) derived by hashing the upper-case wild-type protospacer sequence. The wild-type sequence is used as a fallback when the protospacer cannot be extracted. This detects exact sequence overlap; it does not measure similarity between nearby or partially matching targets. We compute \texttt{target\_uid} for every row in the requested evaluation split and detect whether any test loci overlap the model's training loci from its documented provenance. By default, overlapping rows are excluded from the evaluation.
-
-For shipped vendor (pretrained) models, training provenance is reconstructed conservatively as:
-\begin{itemize}
-    \item \textbf{DeepPrime:} base weights use only DeepPrime ClinVar training folds (author \texttt{Test} held out). Off-target weights use the Off library train folds. Fine-tuned \texttt{DP\_variant\_*} weights initialize from the ClinVar backbone and add the matching Library-Small datasheet train folds for that cell line and PE system.
-    \item \textbf{PRIDICTv2 (PRIDICT2):} both pretraining base models's provenance include all PRIDICT1 Library~1 loci, because that library has no recoverable author holdout. Model~B additionally includes DeepPrime ClinVar training loci, excluding the author's test fold while retaining spacers also present in the original training tables. Both lineages include Library-Diverse loci except the fold held out for the selected run. Provenance is thus specific to the checkpoint's pretraining history and cross-validation fold.
-    \item \textbf{OPED:} loci come from DeepPE Library 1 and Library 2 (Position/Type), as represented in PE-DB standardized datasets \nolinkurl{deeppe\_ht}, \nolinkurl{deeppe\_position}, and \nolinkurl{deeppe\_type} (HEK293T; PE2 reporters).
-    \item \textbf{OptiPrime:} loci come from Lib-MMR and Lib-CV (this study) plus external training data cited by Hsu et al.: PRIDICT library~1, DeepPrime ClinVar, and PRIDICT2 library-diverse. Hsu used a pooled protospacer-stratified cross-validation, not Yu's or Mathis's author holdouts, so in-domain evaluation of those sheets aborts rather than leftover-excluding another paper's test rows.
-\end{itemize}
-
-For vendor weights evaluated within their recorded training domain, the service requires a compatible author holdout. It aborts when no such split can be recovered, when provenance cannot be verified under the applicable leakage checks, or when overlap exclusion leaves no test rows. An explicit \nolinkurl{allow_data_leak} override permits diagnostic runs and records a warning in the result; such runs do not constitute independent held-out benchmarks. For locally trained weights, provenance includes all non-test rows supplied to the training workflow, including validation rows, providing a conservative record of data used in fitting or model selection.
+For a vendor checkpoint, the training set is reconstructed from the tables that checkpoint was fit on, including pretraining libraries for the transfer models (\autoref{app:provenance}). In-domain evaluation requires a compatible author holdout. The job aborts when that split cannot be recovered, when provenance cannot be checked, or when overlap exclusion leaves no rows. \nolinkurl{allow_data_leak} permits a diagnostic run and stores a warning; those runs are not held-out benchmarks. Locally trained weights record every non-test row supplied to training, including the validation rows.
 
 \subsubsection{Evaluation}
 
-The evaluation service can reconstruct the filters and split from a weight manifest, or accept an explicitly selected external benchmark. It obtains model-formatted data from PE-DB, selects the test partition, checks training provenance, and evaluates the specified checkpoint. 
+Evaluation either rebuilds the data selection from the weight manifest or takes an explicit external benchmark. It requests model-formatted rows from PE-DB, keeps the test partition, applies the leakage check, and scores one named checkpoint. DeepPrime names encode cell line and PE system. PRIDICT2 names encode pretraining lineage, cell-line head, and cross-validation run. OptiPrime keeps its native checkpoint layout. The shared metrics are Pearson $r$, Spearman $\rho$, mean squared error, mean absolute error, and the number of scored pairs. PRIDICT2 can also report per-outcome metrics; the comparison across models uses intended-edit efficiency. Sample counts and skipped sheets are stored with the job, because conversion and provenance change which rows each checkpoint sees.
 
-Each vendor's checkpoints are exposed as named weight sets in a common registry. DeepPrime entries distinguish cell-line and PE-system variants, while PRIDICT2 entries distinguish pretraining lineage, cell-line head, and cross-validation run. OptiPrime retains its native checkpoint layout. 
+\subsubsection{Retraining and hyperparameter search}
 
-Registry manifests distinguish vendor and locally trained weights and record the files needed for loading, training configuration, validation summaries, and available data provenance to record what data has been used for training. Evaluation requests require an explicit registered weight identifier, making the checkpoint used for a score unambiguous.
+DeepPrime, OPED, and PRIDICT2 share a PyTorch Lightning trainer around their own modules. The runner loads PE-DB rows, drops the test partition, and either initializes from scratch or fine-tunes a registered checkpoint. Optional freezing updates only DeepPrime's prediction head, OPED's fully connected layers, or PRIDICT2's decoder. The default seed is 42. All three wrappers use Adam. The trainer records per-epoch training and validation losses, keeps the state with the lowest validation loss, and restores it after fitting. The test partition is never used for early stopping.
 
-The shared metric routine reports Pearson correlation, Spearman rank correlation, mean squared error, mean absolute error, and the number of usable prediction--measurement pairs. PRIDICT2 additionally reports outcome-specific metrics when those labels are available, with intended-edit efficiency used for the common comparison. Job results preserve sample counts and any skipped-datasheet or leakage-exclusion information, since conversion support and checkpoint provenance can change the rows available to each comparison.
+Label transforms stay with the checkpoint. DeepPrime standardizes its 24 side features on the training partition and regresses $\log(1+\max(y,0))$, inverting the exponential at inference. PRIDICT2's regression mode uses $\log(1+100\max(y,0))$ on fractional labels and inverts to a fraction. Pretrained DeepPrime runs reuse the statistics stored in the vendor checkpoint rather than refitting them.
 
-\subsubsection{Retraining Deep Learning Models and Automatic Hyperparameter Search}
-
-DeepPrime, OPED, and PRIDICT2 are modified to use a shared PyTorch Lightning training layer around their model-specific modules. The training runner fetches the formatted data from PE-DB, removes the test partition, resolves hyperparameters, and invokes the wrapper. Runs can initialize new parameters or load a registered checkpoint for fine-tuning. Optional freezing restricts updates to DeepPrime's prediction head, OPED's fully connected layers, or PRIDICT2's decoder. The wrappers seed initialization and subsequent training operations before model construction, using seed 42 by default, with an option to supply another seed or disable seeding.
-
-All three wrappers use Adam with configurable learning rate and weight decay. The shared trainer supports gradient clipping, early stopping, and no scheduler or step, cosine, and exponential learning-rate schedules. It records per-epoch training and validation losses and available correlations, retains the state with the lowest validation loss, and restores that state after fitting. Cross-validation fits separate models on the assigned training/validation folds and returns fold-level summaries. A subsequent final fit uses a deterministic validation fold for early stopping, while the separate test partition remains excluded.
-
-Preprocessing parameters and label transformations are retained with the model. DeepPrime fits feature means and standard deviations on the training partition for from-scratch runs and saves them with the architecture and weights; pretrained runs use their checkpoint statistics. Its regression target is $\log(1+\max(y,0))$, and inference applies the inverse exponential transform. PRIDICT2 retains its outcome-specific decoder and loss handling; in its regression mode, fractional labels are transformed as $\log(1+100\max(y,0))$ and predictions are transformed back to fractions. Each wrapper thus retains the label convention required by its model.
-
-Hyperparameters are resolved from code defaults, shipped YAML presets, locally tuned presets, and explicit request overrides, in that order. Completed fits are registered with their dataset filters, split configuration, hyperparameters, device, validation summaries, and target-locus provenance. This makes a newly trained weight set available to the same evaluation and ensemble interfaces as vendor weights.
-
-Automatic hyperparameter search is implemented using Optuna. It calls the same training runner for each trial. Built-in search spaces cover DeepPrime, OPED, and PRIDICT2, with from-scratch initialization as the search-space default. They vary learning rate ($10^{-5}$--$10^{-3}$), weight decay ($10^{-6}$--$10^{-2}$), batch size, epoch budget, and model-specific architectural dimensions. Scheduler settings remain explicit training options that are manually configured by the user.
-The search objective maximizes validation Spearman correlation for all three models. Fold-averaged metrics are used when cross-validation results are available; otherwise, the runner uses the corresponding validation summary. Pearson and negative-loss fallbacks are used when Spearman is unavailable.
-
-Optuna studies are persisted in SQLite by default and can be resumed to a requested total number of trials. 
-% Search-space and split fingerprints, together with the training seed where available, distinguish incompatible studies.
-The implementation leaves sampler selection to Optuna and evaluates completed trials; it does not currently report intermediate trial values or invoke trial pruning. The selected hyperparameters can be written to a local YAML preset, and an optional final training run registers a model using that configuration. The settings and trial count used for an individual experiment are recorded with that job.
+Hyperparameters are resolved from code defaults, shipped YAML presets, locally tuned presets, and the request, in that order. Optuna searches learning rate ($10^{-5}$--$10^{-3}$), weight decay ($10^{-6}$--$10^{-2}$), batch size, epoch budget, and architecture-specific widths, and maximizes validation Spearman correlation, falling back to Pearson or negative loss when Spearman is missing. The from-scratch matrix in Results uses ten trials per split seed. Scheduler choice, study storage, and how a selected configuration is written to a preset are in \autoref{app:impl}. A finished fit is registered with its filters, split, hyperparameters, and protospacer provenance, and is then available to the same evaluation and ensemble calls as a vendor weight.
 
 \subsubsection{Creating Custom Ensembles}
 
 An ensemble is specified as a list of model families and registered weight identifiers, together with a prediction-combination rule. Members may mix vendor and locally trained weights, and several weight sets from the same architecture can participate. The runner fetches standardized test labels and each member's native input format using the same filters and split from PE-DB. It computes the union of member training loci and applies leakage checks and any overlap exclusion consistently across the frames. Predictions are combined in the returned row order.
 
-Ten combination rules are implemented: arithmetic mean, weighted mean, median, trimmed mean, rank mean, percentile mean, geometric mean, harmonic mean, minimum, and maximum. For the weighted mean,
+Ten combination rules are implemented. For the weighted mean,
 \begin{equation}
     \hat y_i^{\mathrm{ens}} = \sum_{m=1}^{M}\frac{w_m}{\sum_{j=1}^{M}w_j}\hat y_{im},
     \qquad w_m\geq 0,\quad \sum_{m=1}^{M}w_m>0,
     \label{eq:ensemble-weighted-mean}
 \end{equation}
-where $\hat y_{im}$ is member $m$'s prediction for row $i$. Weights are supplied by the user; the ensemble runner does not fit a stacking model. The trimmed mean discards the selected number of lowest and highest member predictions per row, defaulting to one at each end, and falls back to an arithmetic mean when there are too few members. Geometric and harmonic means clip predictions below a positive threshold, $10^{-8}$ by default.
-
-Rank mean averages within-member ranks over the evaluated batch and maps them back through the pooled prediction distribution. Percentile mean averages within-member percentiles, maps that percentile through each member's empirical distribution, and averages the resulting values. Ties use average ranks. 
-
-The runner combines the model outputs directly, without learning an additional calibration. The result reports both ensemble and individual-member metrics on the same retained rows, along with member identifiers, combination options, row counts, and provenance details.
+where $\hat y_{im}$ is member $m$'s prediction for row $i$ and the weights $w_m$ are supplied with the request. The runner does not fit a stacking model. The other rules are the arithmetic mean, median, trimmed mean, rank mean, percentile mean, geometric mean, harmonic mean, minimum, and maximum (\autoref{app:impl}). The result reports ensemble and per-member metrics on the same retained rows.
 
 \subsubsection{Design pegRNA for Custom Edits}
 
@@ -447,7 +305,7 @@ PE Hub is a single-page React/TypeScript application built with Vite and styled 
 
 Training, tuning, evaluation, and ensemble operations are represented as jobs with status and log views. The frontend displays service-health indicators and gates pages when a required backend is unavailable.
 
-\begin{figure}[ht]
+\begin{figure}[H]
     \centering
     \includegraphics[width=0.8\linewidth]{diagrams/illustration/pe-platform-software-stack.png}
     \caption{Software Stack of PE Hub}
@@ -457,15 +315,11 @@ Training, tuning, evaluation, and ensemble operations are represented as jobs wi
 
 \subsubsection{Using PE Hub}
 
-In web deployment, PE Hub communicates with PE-DB and PE Ensemble through HTTP endpoints. PE Ensemble obtains model-formatted data from PE-DB, and long-running operations return a job identifier for status and log retrieval. The compute scheduler maintains a queue for each available device and runs one scheduled job at a time per device, supporting CPU, CUDA, and Apple MPS where the selected model permits. Requests, manifests, logs, and results are stored on the filesystem, allowing completed jobs and registered weights to be inspected after execution.
-
-For cluster use, the \nolinkurl{pedb} and \nolinkurl{peen} command-line interfaces invoke the backend Python libraries directly. Batch jobs need the software environment and data files but no running web server. The repository supplies environment setup scripts, SLURM examples for Oxford ARC, and DVC configuration examples for synchronizing large datasets and results. Data filters, split assignments, weight identifiers, and training configuration are shared across the web, API, and command-line paths.
+The web interface and the \nolinkurl{pedb} and \nolinkurl{peen} command-line tools submit the same filters, splits, and weight identifiers. Train, tune, evaluate, and ensemble calls return a job identifier. One job runs at a time on each CPU, CUDA, or Apple MPS device the selected model supports, and the request, log, and result are written to disk. Cluster jobs call the Python libraries in process and do not start the web server. Startup, the Oxford ARC SLURM scripts, and DVC are in \autoref{app:deployment}.
 
 \subsubsection{Introducing Custom Models}
 
-A recurring cost of publishing a new pegRNA-efficiency model is rebuilding the surrounding infrastructure: study tables must be parsed, sequences reconstructed, splits defined without locus leakage, and published checkpoints re-run under a protocol that is rarely identical to the original paper. PE Hub is intended to remove that work for model authors. The catalogued PE-core tables, named design rules, leakage-aware partitions, and vendor weight sets are already in place; an author supplies the architecture, not a second copy of the data and evaluation stack.
-
-New models are registered as plugins rather than by editing PE Ensemble or PE-DB. A bundle contains a manifest, a wrapper that implements the common model interface, and, when the architecture needs its own input columns, a converter from PE-core; a starter template and an optional pretrained-weight directory are provided. The plugin manager checks the declared files and runs conversion and model-operation smoke tests before activation, so a broken wrapper cannot enter the Train or Benchmark menus. Activated wrappers join the PE Ensemble registry and their converters are registered in PE-DB; the web interface provides upload and validation controls. Once active, the new model uses the same data-selection, training, evaluation, ensemble, and design workflows as DeepPrime, OPED, and PRIDICT2, so a comparison against current methods is a shared experiment rather than a separately engineered pipeline. The authors can also submit pull requests to permanently add their model into PE-Hub as an additional vendor model after thourough testing.
+A new architecture is registered as a plugin rather than by editing PE Ensemble or PE-DB. The bundle is a manifest, a wrapper that implements the common model interface, and, when the model needs its own columns, a converter from PE-core. The plugin manager checks the declared files and runs conversion and inference smoke tests before activation, so a broken wrapper does not enter the training or benchmark menus. Once active, the model uses the same data selection, training, evaluation, ensemble, and design paths as DeepPrime, OPED, and PRIDICT2. A plugin that has passed those checks can be added to the repository as a further vendor model.
 
 
 \section{Result}
@@ -474,20 +328,11 @@ Using the CLI and Web Portal, a number of experiments were conducted to evaluate
 
 \subsection{Benchmarking Vendor Models}
 
-\begin{figure}[ht]
+\begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{diagrams/eval_pearson_heatmap.pdf}
     \caption{Pearson $r$ between vendor-model predictions and measured intended-edit efficiency. Columns are study panels; rows are weight sets. The first row includes Anzalone 2019 HEK293T PE2 and PE3 (full Easy-Prime-reformatted sheet). Cells marked with an X and hatched cells cannot be measured in PE-Hub due to significant in-domain leakage. If author reported value can be found in their respective paper, it is filled into the heatmap in hatched cell. If no meaningful result can be found, the model is marked with X and is not scored.}
     \label{fig:pearson-heatmap}
-\end{figure}
-
-\begin{figure}[p]
-    \centering
-    \includegraphics[width=\textwidth]{diagrams/eval_pearson_heatmap_design_rules.pdf}
-    \caption{(a)~Hsu / OptiPrime filter used here: PBS length 13 and first RTT nucleotide not C.
-    (b)~Anzalone 2019 starting recommendations (PBS 10--16\,nt, PBS GC 40--60\%, RTT 10--16\,nt, first RTT nucleotide not C); MinsePIE is omitted because no pegRNA has an RTT in that window.
-    Pearson $r$ on the filtered subset of each sheet, including Anzalone PE2/PE3 on the first row and the OptiPrime model row; hatched cells remain author-reported fills.}
-    \label{fig:pearson-heatmap-design-rules}
 \end{figure}
 
 As a starting point, the four vendor weight sets---DeepPrime~\cite{yuPredictionEfficienciesDiverse2023}, OPED~\cite{liuDesignPrimeeditingGuide2023}, OptiPrime~\cite{hsuMechanisticMachineLearning2026}, and the two PRIDICT2.0 heads~\cite{mathisMachineLearningPrediction2024}---were evaluated without retraining. Pearson $r$ between predicted and measured intended-edit efficiency is the heatmap metric (\autoref{fig:pearson-heatmap}). A very conservative leak prevention strategy was applied, overlapping training loci~(across multiple datasets for model using transfer learning) are excluded from the test set when a author provided test split is available. In-domain evaluation of a sheet that has no recoverable author test split is aborted rather than scored on a synthetic partition of the training loci.
@@ -560,6 +405,15 @@ DeepPrime is higher than on Lib-MMR throughout, including HeLa PE2 ($r = 0.18$),
 
 \subsubsection{Design-rule filtered evaluation}
 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{diagrams/eval_pearson_heatmap_design_rules.pdf}
+    \caption{(a)~Hsu / OptiPrime filter used here: PBS length 13 and first RTT nucleotide not C.
+    (b)~Anzalone 2019 starting recommendations (PBS 10--16\,nt, PBS GC 40--60\%, RTT 10--16\,nt, first RTT nucleotide not C); MinsePIE is omitted because no pegRNA has an RTT in that window.
+    Pearson $r$ on the filtered subset of each sheet, including Anzalone PE2/PE3 on the first row and the OptiPrime model row; hatched cells remain author-reported fills.}
+    \label{fig:pearson-heatmap-design-rules}
+\end{figure}
+
 Hsu et al.\ argued that many published pegRNAs would never be ordered in practice, and that correlations for other models may therefore look better than they should~\cite{hsuMechanisticMachineLearning2026}. We repeated the unfiltered matrix of \autoref{fig:pearson-heatmap} under the two named PE-DB rulesets (Methods): Hsu's PBS and RTT-start constraints (\nolinkurl{optiprime}) and the Anzalone et al.\ 2019 starting recommendations (\nolinkurl{anzalone})~\cite{anzaloneSearchandreplaceGenomeEditing2019}. Layout and colour scale are unchanged; but cell lines ended up with no data after filtering were dropped (\autoref{fig:pearson-heatmap-design-rules}).
 
 The \nolinkurl{optiprime} preset is a subset of Hsu's Methods.
@@ -582,7 +436,7 @@ Every cell uses the datasheet-benchmark runner under a fixed \nolinkurl{holdout\
 
 Six studies and 15 datasheets were used during the training: PRIDICT Library~1 (HEK293T PE2), Library-Diverse as three separate sheets (HEK, K562, K562-MLH1dn), DeepPrime ClinVar (HEK293T PE2), DeepPE HEK pooled HT/type/position/endo, MinsePIE HEK PE2 insertion screens, and OptiPrime Lib-MMR / Lib-CV as eight sheets (HEK293T/HeLa $\times$ PE2/PE4). $15$ datasheets $\times$ $3$ models $\times$ $3$ seeds $= 135$ train--eval repeats. Jobs ran on ARC HTC L40S GPUs (typically short / 12\,h per seed; ClinVar OPED required resume of the Optuna study after timeouts).
 
-\begin{figure}[p]
+\begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{diagrams/scratch_correlation_heatmap.pdf}
     \caption{(a)~Pearson $r$ (mean $\pm$ s.d.\ over three holdout$_3$ seeds) for DeepPrime, OPED, and PRIDICT2.
@@ -647,7 +501,7 @@ On the PE3 data produced through a more complex editing procedure, none of the v
 Finally, to isolate architecture, the models were retrained from random initialization under that shared protocol. On the large HEK reporter sheets scored as individual conditions (Library~1, ClinVar, DeepPE, and Library-Diverse HEK), DeepPrime and PRIDICT2 performed more strongly under a shared Optuna budget, and OPED lagged throughout.
 Because each Library-Diverse cell is trained in-sheet, the K562 drop is not a vendor-style MMR transfer mismatch. HEK and K562-MLH1dn remain easy to fit because those MMR-deficient assays have high editing efficiencies, while K562 compresses the label scale (median intended-edit ${\sim}0.8\%$ versus ${\sim}11\%$ on HEK). However, Spearman remained high, so the models still ranked pegRNAs after training on that line but were less well calibrated to its low absolute efficiencies. Training in-sheet on Hsu's eight HEK/HeLa $\times$ PE2/PE4 cells did not raise those libraries to HEK-reporter levels. Lib-MMR remained essentially flat for DeepPrime and PRIDICT2, including HeLa PE2, where vendor DeepPrime had failed on \texttt{NNNN}-padded sequence, while OPED instead shows a PE4 lift on that library. Lib-CV showed a PE4 lift for all three models. Results on MinsePIE were more sensitive to the random seed, consistent with the small number of endogenous loci and the variation introduced by a 15\% group holdout. OptiPrime is omitted from this comparison because PE Ensemble does not yet provide a from-scratch search space for it. Under the same budget, OPED lagged throughout, while DeepPrime and PRIDICT2 remained competitive.
 
-The scope of these conclusions is constrained by the available data. Approximately 92\% of catalog entries are synthetic reporter designs, and 97\% were assayed in vitro. Anzalone and MinsePIE provide the principal endogenous evaluations, but both cover relatively few loci. In addition, Hsu’s protospacer cross-validation folds are absent from the deposited tables, preventing an equivalent in-domain evaluation. These cells are therefore left blank in the heatmap, since diagnostic results with potential train–test overlap should not be used to rank models. Differences in outcome definitions impose further limits on comparison: Koeppel, for example, reports successful insertions relative to total insertions, without a recoverable background rate.
+The scope of these conclusions is constrained by the available data. Approximately 92\% of catalog entries are synthetic reporter designs, and 97\% were assayed in vitro. Anzalone, Fei, and MinsePIE provide the principal endogenous evaluations, but all three cover relatively few loci. In addition, Hsu’s protospacer cross-validation folds are absent from the deposited tables, preventing an equivalent in-domain evaluation. These cells are therefore left blank in the heatmap, since diagnostic results with potential train–test overlap should not be used to rank models. Differences in outcome definitions impose further limits on comparison: Koeppel, for example, reports successful insertions relative to total insertions, without a recoverable background rate.
 
 Despite the disproportionately large volume of synthetic reporter designs, the transfer results still offer practical guidance: model selection should account for MMR status, PE2 performance should not be assumed to extend to PE3, and long insertions should be treated separately. For developers of new predictors, PE Hub provides a common route into this evaluation framework through a model wrapper and a PE-core converter, reducing the need to reconstruct datasets and maintain separate evaluation scripts. 
 Priorities for further development include supporting OptiPrime training if its base weights become available, and demonstrating external model integration through a public plugin case study. 
@@ -655,6 +509,7 @@ Priorities for further development include supporting OptiPrime training if its 
 \printbibliography
 
 \clearpage
+%TC:ignore
 \appendix
 
 \section{Code and Data Availability}
@@ -682,7 +537,7 @@ Weight-identifier maps for both releases are tracked in the repository
 \section{PE Database catalog: studies}
 \label{app:studies}
 
-The following seven studies are registered in PE DB (\nolinkurl{services/pe-db/pe_db/catalog/studies.py}). The table gives the identifiers and descriptive metadata used by the catalog. Dates reproduce the registry entries; they are not independently verified bibliographic dates.
+The following eight studies are registered in PE DB (\nolinkurl{services/pe-db/pe_db/catalog/studies.py}). The table gives the identifiers and descriptive metadata used by the catalog. Dates reproduce the registry entries; they are not independently verified bibliographic dates.
 
 \begin{table}[ht]
     \centering
@@ -697,6 +552,7 @@ The following seven studies are registered in PE DB (\nolinkurl{services/pe-db/p
         \nolinkurl{deepprime}  & DeepPrime & 2023-04-20 & Yu et al. \\
         \nolinkurl{pridict1}   & PRIDICT1  & 2023-08-01 & Mathis et al. \\
         \nolinkurl{pridict2}   & PRIDICT2  & 2024-06-01 & Mathis et al. \\
+        \nolinkurl{fei}        & Fei 2025  & 2025-01-02 & Fei et al. \\
         \nolinkurl{optiprime}  & OptiPrime & 2026-08-12 & Hsu et al. \\
         \hline
     \end{tabular}
@@ -707,7 +563,7 @@ The following seven studies are registered in PE DB (\nolinkurl{services/pe-db/p
 \section{PE Database catalog: datasets}
 \label{app:datasets}
 
-Each dataset belongs to one study and may contain several datasheets, one for each cell-line and PE-system combination. \autoref{tab:app-datasets-summary} lists the 24 registered datasets. The table uses shortened delivery names: P denotes plasmid transfection, L lentiviral delivery, A adenoviral delivery, and B PiggyBac integration. The two letters give pegRNA and PE delivery, respectively.
+Each dataset belongs to one study and may contain several datasheets, one for each cell-line and PE-system combination. \autoref{tab:app-datasets-summary} lists the 25 registered datasets. The table uses shortened delivery names: P denotes plasmid transfection, L lentiviral delivery, A adenoviral delivery, and B PiggyBac integration. The two letters give pegRNA and PE delivery, respectively.
 
 All entries are on-target experiments except \nolinkurl{deepprime-off} and \nolinkurl{deepprime-off-subpool}. Only \nolinkurl{library2-invivo} and \nolinkurl{library-diverse-invivo} are classified as in vivo. Target context is reproduced from the catalog: R denotes a non-endogenous reporter target and E an endogenous context. These annotations describe the experiment and do not guarantee that native genomic coordinates or a complete reference window can be recovered.
 
@@ -732,6 +588,7 @@ Support refers to conversion into PE-core. Full denotes a dataset registered as 
     \endfoot
     \endlastfoot
     \nolinkurl{anzalone-endo} & anzalone & P/P & E & Full \\
+    \nolinkurl{fei-pe2-endo} & fei & P/P & E & Full \\
     \nolinkurl{deeppe-ht} & deeppe & L/P & R & Full \\
     \nolinkurl{deeppe-type} & deeppe & L/P & R & Full \\
     \nolinkurl{deeppe-position} & deeppe & L/P & R & Full \\
@@ -761,23 +618,30 @@ Support refers to conversion into PE-core. Full denotes a dataset registered as 
 \subsection{Anzalone 2019 (\texorpdfstring{\nolinkurl{anzalone}}{anzalone})}
 
 \paragraph{\nolinkurl{anzalone-endo}.}
-Arrayed endogenous PE2 ($n = 199$) and PE3 ($n = 278$) pegRNAs in HEK293T from Anzalone et al.\ 2019, reformatted by Li et al.\ (Easy-Prime). Retained as a small external validation set used by published predictors.
+Arrayed endogenous PE2 ($n = 199$) and PE3 ($n = 278$) pegRNAs in HEK293T from Anzalone et al.\ 2019, reformatted by Li et al.\ (Easy-Prime). Retained as a small external validation set used by published predictors. Window reconstruction for DeepPrime and OPED is in \autoref{app:reconstruction}.
+
+\subsection{Fei 2025 (\texorpdfstring{\nolinkurl{fei}}{fei})}
+
+\paragraph{\nolinkurl{fei-pe2-endo}.}
+Arrayed endogenous PE2 designs from Fei et al.\ 2025 Fig.~2b\cite{feiMismatchPrimeEditing2025}: ten genomic edits in HEK293T, each with a standard pegRNA (ST) and N3--N11 mismatched pegRNA (mpegRNA) variants that share the same PAM and 3$'$ extension ($n = 97$). Retained as an external verification set for protospacer--PBS secondary-structure effects; not a training library. Window reconstruction is in \autoref{app:reconstruction}.
 
 \subsection{DeepPE (\texorpdfstring{\nolinkurl{deeppe}}{deeppe})}
 
 \paragraph{\nolinkurl{deeppe-ht}.}
-High-throughput PE2 library 1 (G$\to$C at RTT position +5); lentiviral pegRNA/target reporters in HEK293T (${\sim}$43k pegRNAs; HT-training and HT-test splits).
+High-throughput PE2 library 1 (G$\to$C at RTT position +5); lentiviral pegRNA/target reporters in HEK293T. The exported HEK293T--PE2 sheet has 43{,}149 rows after dropping entries without a numeric efficiency (HT-training and HT-test splits).
 
 \paragraph{\nolinkurl{deeppe-type}.}
-DeepPE library 2 edit-type subset (lentiviral reporters in HEK293T; type-training and type-test splits).
+DeepPE library 2 edit-type subset (substitutions, insertions, and deletions; lentiviral reporters in HEK293T). The exported HEK293T--PE2 sheet has 4{,}178 rows.
 
 \paragraph{\nolinkurl{deeppe-position}.}
-DeepPE library 2 edit-position subset (lentiviral reporters in HEK293T; position-training and position-test splits).
+DeepPE library 2 edit-position subset (lentiviral reporters in HEK293T). The exported HEK293T--PE2 sheet has 1{,}974 rows.
 
 \paragraph{\nolinkurl{deeppe-endo}.}
-Arrayed pegRNA validation at endogenous genomic loci (PE2 plasmid transfection); editing\_efficiency averaged over BR1--BR2 and TR1--TR2.
+Arrayed pegRNA validation at endogenous loci in HEK293T, HCT116, and MDA-MB-231 (PE2 plasmid transfection). Editing efficiency is averaged over BR1--BR2 and TR1--TR2.
 
 \subsection{MinsePIE (\texorpdfstring{\nolinkurl{MinsePIE}}{MinsePIE})}
+
+Koeppel et al.\ measured insertion frequencies for 3{,}604 insert sequences (1--69~nt) at HEK3, EMX1, FANCF, and CLYBL in HEK293T, HAP1, and HAP1 $\Delta$MLH1. Nineteen of the 33 experimental sets in the paper are in the catalog; the remaining validation tables could not be located. Spacer-to-genome placement is in \autoref{app:reconstruction}.
 
 \paragraph{\nolinkurl{library-insert-set12}.}
 Set 1 and Set 2 pooled insertion screens (Koeppel et al.\ 2023): lentiviral pegRNA with conventional scaffold, 13-nt PBS and 34-nt HA; PE2/PE3 or epegRNA by plasmid transfection in HEK293T (and rc).
@@ -795,6 +659,8 @@ Codon-variant library inserts at the HEK3 validation locus (barnacle screen); sa
 Set 1 pooled insertion screen in HAP1 and HAP1 $\Delta$MLH1 with dox-inducible PE2 integrated via PiggyBac (Koeppel et al.\ 2023).
 
 \subsection{DeepPrime (\texorpdfstring{\nolinkurl{deepprime}}{deepprime})}
+
+Yu et al.\ report 338{,}996 pegRNA--target pairs, including 3{,}979 epegRNAs, across eight PE systems and seven cell types. Fine-tuning subsets cover PE2, PE2max, PE4max, and the NRCH-PE2, NRCH-PE2max, and NRCH-PE4max variants in HEK293T, A549, DLD1, HeLa, MDA-MB-231, HCT116, and NIH3T3.
 
 \paragraph{\nolinkurl{deepprime-clinvar}.}
 ClinVar-variant pegRNA library (${\sim}$259k pairs); efficiencies measured on synthetic 74~bp target contexts (plasmid assay), not native genomic loci.
@@ -820,7 +686,7 @@ PRIDICT1 disease-block subscreen (${\sim}$1.9k pegRNAs): pathogenic-variant pegR
 Disease-block subscreen pegRNAs validated in GFP+ sorted mouse liver (adenoviral pegRNA and PE2 delivery; endogenous liver loci).
 
 \paragraph{\nolinkurl{endogenous}.}
-Arrayed validation at approximately 45 native loci in HEK293T and K562. The deposited table contains efficiencies and locus annotations but lacks pegRNA-linked sequence geometry, so it remains filter-only.
+Arrayed validation at 15 genomic loci in HEK293T and K562, with three library~1 pegRNAs per locus (the endogenous-target pegRNA, plus the highest- and lowest-PRIDICT-scoring candidates). In the authors' CRISPResso batch amplicons, 44 pegRNAs install a 1~bp substitution and locus~3 uses a 10~bp deletion; the set contains no insertions. The deposited table has efficiencies and chromatin marks but no pegRNA-linked wild-type/mutant geometry, so the sheet is filter-only.
 
 \subsection{PRIDICT2 (\texorpdfstring{\nolinkurl{pridict2}}{pridict2})}
 
@@ -831,7 +697,7 @@ PRIDICT2 diverse edit-type library (HEK293T, K562, and K562 with co-transfected 
 Mouse-liver measurements from the supplementary AdV column. The catalog classifies this dataset as endogenous and in vivo, but the standardized rows retain author-provided library contexts rather than newly reconstructed native genomic windows.
 
 \paragraph{\nolinkurl{trip-analysis}.}
-Editing measurements at reporter integration sites in K562. Integration coordinates describe the chromosomal context of the reporter, rather than a different pegRNA design at each site. The shared reporter sequence is not reconstructed in the current pipeline, so these records remain filter-only.
+Editing at 1{,}202 reporter integration sites in K562, each with the same pegRNA (\nolinkurl{TRIP\_pegRNA\_GtoC}, a 1~bp G$\to$C substitution). Integration coordinates describe the chromosomal context of that reporter. The deposited table does not include the pegRNA sequence, so model-format export is disabled and the records remain filter-only.
 
 \subsection{OptiPrime (\texorpdfstring{\nolinkurl{optiprime}}{optiprime})}
 
@@ -843,6 +709,30 @@ Lib-MMR endogenous-site positive controls (36 pegRNAs previously used to edit RN
 
 \paragraph{\nolinkurl{lib-cv}.}
 Lib-CV (${\sim}$10,406 pegRNAs) correcting 944 ClinVar pathogenic variants with up to nine silent edit combinations; lentiviral pegRNA--target reporter library (MOI~$<0.3$) with PE2/PE4 plasmid transfection in HEK293T and HeLa (PEmax-Cas9, tevoPreQ1 epegRNA).
+
+\section{Sequence reconstruction}
+\label{app:reconstruction}
+
+Endogenous deposits do not all contain the target window and pegRNA geometry that PE-core requires. This appendix records the placements that were built for those sheets.
+
+\paragraph{Anzalone.}
+Standardization expands each Easy-Prime design onto a sense-oriented hg38 window. DeepPrime crops a 74~bp layout from the Easy-Prime amplicon and does not pad the 3$'$ end with \texttt{N}. OPED receives Liu's 350~bp window (165~bp upstream of the spacer, the 20~bp spacer, and 165~bp downstream), cached from local hg38 spacer matches.
+
+\paragraph{Fei.}
+Fig.~2b PE2 designs are joined from Supplementary Data~1 (spacer, PAM, 3$'$ extension) and Source Data efficiencies. PBS and RTT lengths are inferred by maximizing identity of the reverse-complemented PBS to the target strand immediately 5$'$ of the SpCas9 nick. Standardization expands each design onto a 200~bp sense-oriented hg38 window (spacer at offset~90) cached by exact genomic-spacer match. The PE-core wild-type window keeps genomic DNA so ST and mpegRNA rows that share a locus share a \nolinkurl{group\_id}; the deposited RNA spacer (including intentional mismatches) is retained on the DeepPrime-wide export Guide column. The UBE3A-3 +8 extension in Supplementary Data~1 is reconstructed from the nick geometry because the deposited string is corrupted.
+
+\paragraph{PRIDICT1 \nolinkurl{library2-invivo}.}
+Coordinates and reference windows are keyed by variant \nolinkurl{Name}. The sheet has 179 unique names, of which 167 are placed on hg38 or mm39. Human ClinVar HGVS names are placed with Ensembl VEP. Every other human name requires a unique exact match of its deposited protospacer on local hg38, and each mouse ortholog requires the same match on local mm39. Twelve names stay unplaced. Eight are ribosomal-protein edits (\nolinkurl{RPL}/\nolinkurl{RPS}) whose 20-nt protospacer is not a unique hg38 hit: the column adds a non-genomic 5$'$ G in front of the 19~nt cassette spacer, and several of these sequences occur at more than one locus. Four are mouse orthologs with no unique hit in the local mm39 FASTAs, which contain only chr10 and chrX. One further mouse name matches chr10 and is counted among the 167.
+
+A 200~bp window is cached for a placed name only when the 19~nt cassette spacer exact-matches the reference interval. This succeeds for 77 of the 167 names. The other placed names keep coordinates and no window, usually because a ClinVar spacer carries the pathogenic allele and is therefore not the reference sequence. The loci table stores one window per name, while 110 names are measured with two or three different spacers. At standardization a row is embedded in the cached window only when its own spacer matches that window to within two bases. Every other row keeps the author 99~bp cassette.
+
+\paragraph{MinsePIE.}
+Supplementary tables identify each target by a short name (HEK3, EMX1, FANCF, CLYBL, and others) together with the spacer, PBS, and homology-arm sequences from Supplementary Table~6. They do not provide genomic coordinates or an extended wild-type window. During export, each MOESM5 experiment string is mapped to the corresponding Supplementary Table~6 row, so spacer, PBS, homology arms, and the annotated insertion position (\texttt{+N}) are attached to every measured insert. Where the homology arm encodes a non-\texttt{+1} insertion, an \texttt{-Ins-} marker splits the RTT-oriented arm into left and right segments. On the target strand these become the reverse complements of the right segment, immediately 3$'$ of the SpCas9 nick between protospacer positions 17 and 18, and of the left segment, further 3$'$ of the insertion.
+
+Genomic anchors were obtained by exact and reverse-complement mapping of those spacers onto GRCh38. Author site names were not used when the cited coordinate did not contain the MinsePIE spacer. The HEK3 site used in the study maps to \textit{LINC01509} on chromosome~9, not to the chromosome~11 locus often associated with HEK293 screens. For the 18-nt library, the Methods place HEK3-S2--S6 within about 1~kb of that HEK3 anchor. Sites that differed from the reference by one base (HEK3-S3, S5, and S6, and some codon-variant pegRNAs) were placed from homology-arm context, and the flank was patched so that the spacer sits at a fixed 90~bp offset in a 200~bp window. \nolinkurl{MinsePIE\_genomic\_loci.json} stores chromosome, 1-based spacer start, assembly strand, and the reference window for each of the 17 Supplementary Table~6 targets. Standardization inserts the measured sequence at the nick-derived edit position, writes length-matched wild-type (N-padded at the insertion) and mutant sequences on that window, and records the hg38 protospacer interval.
+
+\paragraph{Sheets left unplaced.}
+PRIDICT2 \nolinkurl{library-diverse-invivo} reports endogenous mouse-liver efficiencies but is stored in the plain library schema, without genomic coordinates. The deposited 99~bp contexts are already long enough for the supported converters, and the sheet has no locus anchors for approximately 10{,}700 unique spacers across approximately 18{,}000 measurements. PRIDICT1 \nolinkurl{endogenous} and PRIDICT2 \nolinkurl{trip-analysis} remain filter-only, as noted in \autoref{app:datasets}.
 
 \section{Data access and model input reference}
 \label{app:api}
@@ -974,6 +864,32 @@ Job records distinguish queued, running, stopping, succeeded, failed, cancelled,
 
 The generic \nolinkurl{POST /predict} route is a placeholder that returns an empty prediction list. Dataset evaluation and ensemble jobs use the implemented model-wrapper inference methods directly.
 
+\section{Checkpoint provenance}
+\label{app:provenance}
+
+Vendor training loci are reconstructed as follows. The record is exact protospacer overlap with the named tables.
+
+\begin{itemize}
+    \item \textbf{DeepPrime.} Base weights use DeepPrime ClinVar training folds, with the author \texttt{Test} fold held out. Off-target weights use the Off-library training folds. Fine-tuned \texttt{DP\_variant\_*} weights start from the ClinVar backbone and add the matching Library-Small training fold for that cell line and PE system.
+    \item \textbf{PRIDICT2.} Both pretraining lineages include every PRIDICT1 Library~1 locus, because that library has no recoverable author holdout. Model~B also includes DeepPrime ClinVar training loci, excluding the author's test fold, while retaining spacers that occur in both the training tables and the test fold. Both lineages include Library-Diverse loci except the fold held out for the selected run. Provenance is therefore specific to the checkpoint's pretraining history and cross-validation fold.
+    \item \textbf{OPED.} Loci come from DeepPE library~1 and library~2 (position and type), stored as \nolinkurl{deeppe-ht}, \nolinkurl{deeppe-position}, and \nolinkurl{deeppe-type} (HEK293T, PE2 reporters).
+    \item \textbf{OptiPrime.} Loci come from Lib-MMR and Lib-CV plus the external sets cited by Hsu et al.: PRIDICT library~1, DeepPrime ClinVar, and PRIDICT2 Library-Diverse. Hsu used a pooled protospacer-stratified cross-validation, not Yu's or Mathis's author holdouts, so in-domain evaluation of those sheets aborts rather than dropping another paper's test rows and scoring the remainder.
+\end{itemize}
+
+\section{Training and ensemble implementation}
+\label{app:impl}
+
+\paragraph{OPED checkpoint.}
+DeepPrime was released against PyTorch 1.10--1.11, OPED against 1.6--1.8, and PRIDICT2 against 2.0.1. DeepPrime and PRIDICT2 distribute state dictionaries and load under a current PyTorch. OPED's published file is a full pickled module. It was loaded once under a compatibility shim that maps its legacy module paths onto the vendored implementation, and \nolinkurl{state\_dict()} was re-serialized to \nolinkurl{*\_weights.pt}. The wrapper loads that file with \nolinkurl{weights\_only=True}.
+
+\paragraph{Trainer options.}
+The shared trainer uses Adam with a configurable learning rate and weight decay, and supports gradient clipping and early stopping. The learning-rate schedule is none, step, cosine, or exponential, and is chosen by the user rather than by the Optuna search. Cross-validation fits one model per training/validation assignment and returns fold-level summaries. A subsequent fit uses a deterministic validation fold for early stopping. The test partition stays excluded.
+
+Optuna studies are stored in SQLite and can be resumed up to a requested number of trials. Sampler selection is left to Optuna. The runner scores completed trials; it does not report intermediate values or prune trials. The chosen hyperparameters can be written to a local YAML preset, and an optional final training run registers a checkpoint from that configuration. The trial count and settings are stored on the job.
+
+\paragraph{Combination rules.}
+The trimmed mean drops a chosen number of lowest and highest member predictions on each row, one at each end by default, and falls back to the arithmetic mean when too few members remain. Geometric and harmonic means clip predictions below $10^{-8}$. Rank mean averages within-member ranks over the evaluated batch and maps the average rank back through the pooled prediction distribution. Percentile mean averages within-member percentiles, maps each percentile through that member's empirical distribution, and averages the resulting values. Ties use average ranks. No further calibration is fit.
+
 \section{Local and cluster deployment}
 \label{app:deployment}
 
@@ -987,7 +903,9 @@ conda activate pe-hub
 
 For subsequent sessions, activate the environment and run \nolinkurl{./scripts/start-all.sh}. The default local addresses are \nolinkurl{http://localhost:5173} for PE Hub, \nolinkurl{http://localhost:8000/docs} for PE-DB documentation, and \nolinkurl{http://localhost:8001/docs} for PE Ensemble documentation. The launch script accepts port overrides. Data files and registered model weights must be available locally; installing the software does not replace obtaining the required data artifacts.
 
-For cluster jobs, \nolinkurl{pedb} and \nolinkurl{peen} call the Python libraries without a frontend. With \nolinkurl{PE_DB_URL} unset, PE Ensemble accesses PE-DB in process; when it is set, data access uses HTTP. The HTTP filter read timeout defaults to 600 seconds and can be changed with \nolinkurl{PE_DB_FILTER_TIMEOUT_SECONDS}. Conversion progress can be forwarded into the job log. SLURM and DVC examples are provided under \nolinkurl{scripts/cluster/oxford-arc/}.
+For cluster jobs, \nolinkurl{pedb} and \nolinkurl{peen} call the Python libraries without a frontend. With \nolinkurl{PE_DB_URL} unset, PE Ensemble accesses PE-DB in process; when it is set, data access uses HTTP. The HTTP filter read timeout defaults to 600 seconds and can be changed with \nolinkurl{PE_DB_FILTER_TIMEOUT_SECONDS}. Conversion progress can be forwarded into the job log. SLURM examples are under \nolinkurl{scripts/cluster/oxford-arc/}.
+
+Source tables are kept out of git because of the 100~MB file limit. DVC can version the exported and standardized tables, with \nolinkurl{rsync} as the remote on a cluster filesystem. That remote has to live on a fork, because DVC stores its pointers in git. An Oxford ARC example is \nolinkurl{scripts/cluster/oxford-arc/setup_dvc_remote.sh}.
 
 Useful inspection commands are:
 
@@ -1012,6 +930,7 @@ The portal connects data exploration to model experiments through a common set o
     \item \textbf{Compare an ensemble.} Select the member models and weight sets, choose a combination rule, and evaluate them on a shared data selection. The result reports both member and ensemble metrics.
 \end{enumerate}
 
-The Add Model page accepts plugin bundles and exposes validation and activation controls. Service-health indicators show whether the required backends are available, and the documentation page provides an API reference. The pegRNA Design page is reserved for a future interactive design workflow; it does not yet generate or score new candidate guides.
+The Add Model page accepts plugin bundles and exposes validation and activation controls. Service-health indicators show whether the required backends are available, and the documentation page provides an API reference. The pegRNA Design page generates and scores SpCas9 candidates under the policies in Methods.
 
+%TC:endignore
 \end{document}

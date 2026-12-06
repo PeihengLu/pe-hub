@@ -1,6 +1,6 @@
 import type { AttributeFilterRow, SplitStrategy } from '@apps/database/config/exportAttributes'
 import type { CombineMethod } from '@apps/ensemble/config/combineMethods'
-import type { EnsembleKind } from '@apps/ensemble/services/api'
+import type { EnsembleKind, TunableParamOverride } from '@apps/ensemble/services/api'
 import {
   DEFAULT_HYPERPARAMETERS,
   type HyperparameterFormState,
@@ -52,12 +52,17 @@ export interface TuneNodeData {
   device: string
   nTrials: number
   registerBestWeights: boolean
+  /** Model-scoped tunable parameter overrides keyed by model name. */
+  modelParamOverrides?: Record<string, Record<string, TunableParamOverride>>
+  /** Optimizer-scoped tunable parameter overrides keyed by optimizer name. */
+  optimizerParamOverrides?: Record<string, Record<string, TunableParamOverride>>
 }
 
 export interface TrainNodeData {
   kind: 'train'
   label: string
   device: string
+  optimizer?: string
   hyperparameters: HyperparameterFormState
 }
 
@@ -65,6 +70,7 @@ export interface FineTuneNodeData {
   kind: 'fine_tune'
   label: string
   device: string
+  optimizer?: string
   hyperparameters: HyperparameterFormState
 }
 
@@ -165,12 +171,15 @@ export function createNodeData(kind: PipelineNodeKind, index: number): PipelineN
         device: 'auto',
         nTrials: 20,
         registerBestWeights: true,
+        modelParamOverrides: {},
+        optimizerParamOverrides: {},
       }
     case 'train':
       return {
         kind,
         label: `Train ${n}`,
         device: 'auto',
+        optimizer: 'adam',
         hyperparameters: { ...DEFAULT_HYPERPARAMETERS },
       }
     case 'fine_tune':
@@ -178,6 +187,7 @@ export function createNodeData(kind: PipelineNodeKind, index: number): PipelineN
         kind,
         label: `Fine-tune ${n}`,
         device: 'auto',
+        optimizer: 'adam',
         hyperparameters: { ...DEFAULT_HYPERPARAMETERS, loadPretrained: true },
       }
     case 'ensemble':

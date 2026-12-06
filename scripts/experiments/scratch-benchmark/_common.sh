@@ -53,6 +53,7 @@ EARLY_STOPPING_PATIENCE="${EARLY_STOPPING_PATIENCE:-12}"
 MAX_EPOCHS_DEEPPRIME="${MAX_EPOCHS_DEEPPRIME:-50}"
 MAX_EPOCHS_OPED="${MAX_EPOCHS_OPED:-50}"
 MAX_EPOCHS_PRIDICT2="${MAX_EPOCHS_PRIDICT2:-50}"
+MAX_EPOCHS_PE_UNCERT="${MAX_EPOCHS_PE_UNCERT:-100}"
 BATCH_SIZE="${BATCH_SIZE:-128}"
 
 # bench_name|study|datasets_csv|cell_line|pe_system
@@ -251,6 +252,9 @@ hp = {"load_pretrained": False}
 if model == "pridict2":
     hp["loss_func"] = "MSEloss"
     hp["y_ref"] = ["averageedited"]
+if model == "pe_uncert":
+    hp["epochs"] = int(os.environ.get("MAX_EPOCHS_PE_UNCERT", "100"))
+    hp["early_stopping_patience"] = int(os.environ.get("EARLY_STOPPING_PATIENCE", "12"))
 print(json.dumps(hp, separators=(",", ":")))
 PY
 }

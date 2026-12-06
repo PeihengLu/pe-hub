@@ -68,6 +68,15 @@ from .filter_params import (
     coerce_list_param,
     filter_kwargs_from_mapping,
 )
+from .tunable import (
+    TunableParamKind,
+    TunableParamSource,
+    TunableParamSpec,
+    TunableProvider,
+    tunable_categorical,
+    tunable_float,
+    tunable_int,
+)
 
 # NOTE: standardized -> model-format conversion lives in the PE-DB service
 # (services/pe-db/pe_db/formats/) and is exposed via GET /api/filter.

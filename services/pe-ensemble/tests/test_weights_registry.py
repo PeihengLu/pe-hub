@@ -54,6 +54,80 @@ def test_register_list_resolve_round_trip(weights_root: Path):
     assert (entry_dir / "weights.pt").is_file()
 
 
+def test_delete_trained_weight_and_refuse_vendor(weights_root: Path):
+    def populate(dest: Path) -> None:
+        (dest / "weights.pt").write_text("stub", encoding="utf-8")
+
+    trained_id = weights_registry.register(
+        "oped",
+        weight_id="trained-oped",
+        label="Trained",
+        source="trained",
+        format_name="oped_state_dict",
+        populate=populate,
+    )
+    vendor_id = weights_registry.register(
+        "oped",
+        weight_id="vendor-oped",
+        label="Vendor",
+        source="vendor",
+        format_name="oped_state_dict",
+        populate=populate,
+    )
+
+    deleted = weights_registry.delete_entry("oped", trained_id)
+    assert deleted["deleted"] is True
+    assert trained_id not in weights_registry.list_weight_ids("oped")
+
+    with pytest.raises(PermissionError, match="vendor"):
+        weights_registry.delete_entry("oped", vendor_id)
+    assert vendor_id in weights_registry.list_weight_ids("oped")
+    assert weights_registry.resolve_dir("oped", vendor_id).is_dir()
+
+
+def test_delete_entries_removes_trained_and_reports_shipped(weights_root: Path):
+    def populate(dest: Path) -> None:
+        (dest / "weights.pt").write_text("stub", encoding="utf-8")
+
+    first = weights_registry.register(
+        "oped",
+        weight_id="trained-a",
+        label="A",
+        source="trained",
+        format_name="oped_state_dict",
+        populate=populate,
+    )
+    second = weights_registry.register(
+        "oped",
+        weight_id="trained-b",
+        label="B",
+        source="trained",
+        format_name="oped_state_dict",
+        populate=populate,
+    )
+    vendor_id = weights_registry.register(
+        "oped",
+        weight_id="vendor-oped",
+        label="Vendor",
+        source="vendor",
+        format_name="oped_state_dict",
+        populate=populate,
+    )
+
+    result = weights_registry.delete_entries(
+        [("oped", first), ("oped", second), ("oped", first), ("oped", vendor_id), ("oped", "missing")]
+    )
+    assert result["deleted_count"] == 2
+    assert {entry["id"] for entry in result["deleted"]} == {first, second}
+    refused = {entry["id"] for entry in result["refused"]}
+    assert refused == {vendor_id, "missing"}
+    remaining = weights_registry.list_weight_ids("oped")
+    assert first not in remaining
+    assert second not in remaining
+    assert vendor_id in remaining
+    assert weights_registry.resolve_dir("oped", vendor_id).is_dir()
+
+
 def test_load_training_loci_and_provenance_round_trip(weights_root: Path):
     loci = ["ps:cccc", "ps:aaaa", "ps:bbbb", "ps:aaaa", ""]
 
@@ -234,6 +308,54 @@ def test_sync_deepprime_vendor_provenance_backfills_manifest_and_loci(
     }
 
 
+def test_list_entries_omits_indexed_weights_missing_on_disk(weights_root: Path):
+    """Every model hides index rows whose checkpoint folder is not on disk."""
+    present_dir = weights_root / "oped" / "on-disk"
+    present_dir.mkdir(parents=True)
+    present = {
+        "id": "on-disk",
+        "model": "oped",
+        "label": "on disk",
+        "source": "trained",
+        "format": "oped_state_dict",
+    }
+    (present_dir / "manifest.json").write_text(json.dumps(present), encoding="utf-8")
+    bare_dir = weights_root / "oped" / "no-manifest"
+    bare_dir.mkdir()
+    # Both index files must exist so listing does not rebuild and drop the stale row.
+    (weights_root / "registry.json").write_text(
+        json.dumps({"version": 1, "entries": []}),
+        encoding="utf-8",
+    )
+    (weights_root / "local_registry.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "entries": [
+                    present,
+                    {
+                        "id": "not-pulled",
+                        "model": "oped",
+                        "label": "not pulled",
+                        "source": "trained",
+                        "format": "oped_state_dict",
+                    },
+                    {
+                        "id": "no-manifest",
+                        "model": "oped",
+                        "label": "empty dir",
+                        "source": "trained",
+                        "format": "oped_state_dict",
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert weights_registry.list_weight_ids("oped") == ["on-disk"]
+
+
 def test_rebuild_index_from_manifests(weights_root: Path):
     entry_dir = weights_root / "deepprime" / "DeepPrime_base"
     entry_dir.mkdir(parents=True)
@@ -310,54 +432,6 @@ def test_rebuild_index_splits_vendor_and_trained(weights_root: Path):
         "oped__custom__20260611__abc123",
         "pegRNA_vendor",
     ]
-
-
-def test_list_entries_omits_indexed_weights_missing_on_disk(weights_root: Path):
-    """Every model hides index rows whose checkpoint folder is not on disk."""
-    present_dir = weights_root / "oped" / "on-disk"
-    present_dir.mkdir(parents=True)
-    present = {
-        "id": "on-disk",
-        "model": "oped",
-        "label": "on disk",
-        "source": "trained",
-        "format": "oped_state_dict",
-    }
-    (present_dir / "manifest.json").write_text(json.dumps(present), encoding="utf-8")
-    bare_dir = weights_root / "oped" / "no-manifest"
-    bare_dir.mkdir()
-    # Both index files must exist so listing does not rebuild and drop the stale row.
-    (weights_root / "registry.json").write_text(
-        json.dumps({"version": 1, "entries": []}),
-        encoding="utf-8",
-    )
-    (weights_root / "local_registry.json").write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "entries": [
-                    present,
-                    {
-                        "id": "not-pulled",
-                        "model": "oped",
-                        "label": "not pulled",
-                        "source": "trained",
-                        "format": "oped_state_dict",
-                    },
-                    {
-                        "id": "no-manifest",
-                        "model": "oped",
-                        "label": "empty dir",
-                        "source": "trained",
-                        "format": "oped_state_dict",
-                    },
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    assert weights_registry.list_weight_ids("oped") == ["on-disk"]
 
 
 def test_is_git_tracked_source():

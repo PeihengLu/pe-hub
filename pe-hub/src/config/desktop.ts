@@ -48,6 +48,9 @@ export interface DesktopStatus {
   appVersion: string
   platform: string
   appDataDir: string
+  dataDir: string
+  weightsDir: string
+  experimentsDir: string
   envReady: boolean
   hasViennarna: boolean
   hasOptiprime: boolean
@@ -61,6 +64,24 @@ export interface BootstrapOptions {
   installOptiprime: boolean
   installCli: boolean
   downloadAssets: DesktopAssetId[]
+  dataDir?: string
+  weightsDir?: string
+  experimentsDir?: string
+}
+
+export interface UpdateStoragePathsOptions {
+  dataDir: string
+  weightsDir: string
+  experimentsDir: string
+  copyExisting: boolean
+}
+
+export interface SyncedBenchmarkFile {
+  id: string
+  name: string
+  path: string
+  kind: 'json' | 'csv' | string
+  content: string
 }
 
 interface TauriInternals {
@@ -113,6 +134,20 @@ export function uninstallCliTools(): Promise<CliStatus> {
 
 export function openAppDataDir(): Promise<void> {
   return invoke<void>('open_app_data_dir')
+}
+
+export function openExperimentsDir(): Promise<void> {
+  return invoke<void>('open_experiments_dir')
+}
+
+export function updateStoragePaths(
+  options: UpdateStoragePathsOptions
+): Promise<DesktopStatus> {
+  return invoke<DesktopStatus>('update_storage_paths', { options })
+}
+
+export function listSyncedBenchmarks(): Promise<SyncedBenchmarkFile[]> {
+  return invoke<SyncedBenchmarkFile[]>('list_synced_benchmarks')
 }
 
 export async function listenBootstrapLogs(

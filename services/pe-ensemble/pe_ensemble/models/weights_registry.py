@@ -325,6 +325,65 @@ def get_manifest(model: str, weight_id: str) -> Dict[str, Any]:
     return _read_manifest(resolve_dir(model, weight_id) / MANIFEST_FILENAME)
 
 
+def _remove_trained_dir(model: str, weight_id: str) -> None:
+    """Delete one trained weight directory. Does not rebuild the index."""
+    _assert_known_model(model)
+    manifest = get_manifest(model, weight_id)
+    source = str(manifest.get("source") or "trained")
+    if is_git_tracked_source(source):
+        raise PermissionError(
+            f"Weight '{weight_id}' is a {source} weight shipped with the repository. "
+            "Remove it by pull request instead of deleting it here."
+        )
+    shutil.rmtree(resolve_dir(model, weight_id))
+
+
+def delete_entry(model: str, weight_id: str) -> Dict[str, Any]:
+    """Remove a trained weight set from disk and the local index.
+
+    Vendor and plugin weights are shipped with the repository. Deleting them
+    here would only last until the next checkout or plugin load.
+    """
+    _remove_trained_dir(model, weight_id)
+    rebuild_index()
+    return {"model": model, "id": weight_id, "deleted": True}
+
+
+def delete_entries(items: List[tuple[str, str]]) -> Dict[str, Any]:
+    """Delete trained weight sets and rebuild the index once.
+
+    Shipped vendor and plugin weights, and unknown ids, are reported in
+    ``refused`` and left on disk. Trained sets in the same request are removed.
+    """
+    if not items:
+        raise ValueError("No weights to delete")
+
+    seen: set[tuple[str, str]] = set()
+    deleted: List[Dict[str, Any]] = []
+    refused: List[Dict[str, str]] = []
+    for model, weight_id in items:
+        key = (model, weight_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            _remove_trained_dir(model, weight_id)
+        except PermissionError as exc:
+            refused.append({"model": model, "id": weight_id, "error": str(exc)})
+        except (ValueError, FileNotFoundError) as exc:
+            refused.append({"model": model, "id": weight_id, "error": str(exc)})
+        else:
+            deleted.append({"model": model, "id": weight_id, "deleted": True})
+
+    if deleted:
+        rebuild_index()
+    return {
+        "deleted": deleted,
+        "refused": refused,
+        "deleted_count": len(deleted),
+    }
+
+
 def register(
     model: str,
     *,

@@ -72,6 +72,14 @@ def pytest_runtest_setup(item) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_vendor_plugins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep shipped-plugin discovery off the real vendor/plugins tree."""
+    root = tmp_path / "vendor-plugins"
+    root.mkdir(exist_ok=True)
+    monkeypatch.setenv("VENDOR_PLUGINS_ROOT", str(root))
+
+
+@pytest.fixture(autouse=True)
 def _restore_pe_db_access_mode():
     """Keep the in-process/HTTP PE-DB mode from leaking between tests."""
     config_mod = sys.modules.get("pe_ensemble.training.config")

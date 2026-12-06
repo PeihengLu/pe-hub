@@ -14,6 +14,8 @@ from pe_ensemble.ensemble.jobs import (
     read_logs as _read_ensemble_logs,
     wait_for_job as _wait_for_ensemble_job,
 )
+from pe_ensemble.design.runner import DesignError, execute_design as _execute_design
+from pe_ensemble.design.schemas import DesignRequest
 from pe_ensemble.ensemble.runner import EnsembleError, execute_ensemble
 from pe_ensemble.ensemble.schemas import EnsembleMember, EnsembleRequest
 from pe_ensemble.evaluation.benchmark import BenchmarkResolutionError, resolve_evaluation_request
@@ -113,6 +115,52 @@ def list_weight_entries(model_name: str) -> List[Dict[str, Any]]:
     return model_registry.list_weight_entries(require_supported_model(model_name))
 
 
+def list_registered_weights(model_name: Optional[str] = None) -> List[Dict[str, Any]]:
+    """On-disk weight sets. One row per registry directory, not expanded heads."""
+    from .models import weights_registry
+
+    if model_name:
+        names = [require_supported_model(model_name)]
+    else:
+        names = list(supported_models())
+    rows: List[Dict[str, Any]] = []
+    for name in names:
+        rows.extend(weights_registry.list_entries(name))
+    return rows
+
+
+def delete_weight(model_name: str, weight_id: str) -> Dict[str, Any]:
+    """Delete a trained weight set. Shipped vendor and plugin weights are refused."""
+    from .models import weights_registry
+
+    name = require_supported_model(model_name)
+    try:
+        return weights_registry.delete_entry(name, weight_id.strip())
+    except PermissionError as exc:
+        raise PeEnsembleLibraryError(str(exc)) from exc
+    except (ValueError, FileNotFoundError) as exc:
+        raise PeEnsembleLibraryError(str(exc)) from exc
+
+
+def delete_weights(items: List[Dict[str, str]]) -> Dict[str, Any]:
+    """Delete trained weight sets. Shipped weights in the batch are left in place."""
+    from .models import weights_registry
+
+    if not items:
+        raise PeEnsembleLibraryError("No weights to delete")
+    normalized: List[tuple[str, str]] = []
+    for item in items:
+        model = str(item.get("model") or "").strip()
+        weight_id = str(item.get("id") or "").strip()
+        if not model or not weight_id:
+            raise PeEnsembleLibraryError("Each weight needs a model and an id")
+        normalized.append((require_supported_model(model), weight_id))
+    try:
+        return weights_registry.delete_entries(normalized)
+    except ValueError as exc:
+        raise PeEnsembleLibraryError(str(exc)) from exc
+
+
 def validate_weight_selection(model_name: str, weight_id: str) -> None:
     try:
         model_registry.validate_weight_selection(model_name, weight_id)
@@ -130,6 +178,14 @@ def resolve_evaluation(request: EvaluationRequest) -> EvaluationRequest:
     try:
         return resolve_evaluation_request(request)
     except BenchmarkResolutionError as exc:
+        raise PeEnsembleLibraryError(str(exc)) from exc
+
+
+def execute_design(request: DesignRequest) -> Dict[str, Any]:
+    """Enumerate and score pegRNAs. DesignError becomes PeEnsembleLibraryError."""
+    try:
+        return _execute_design(request)
+    except DesignError as exc:
         raise PeEnsembleLibraryError(str(exc)) from exc
 
 
@@ -350,6 +406,7 @@ def finalize_kill(kind: JobKind, job_id: str) -> None:
 __all__ = [
     "COMBINE_METHODS",
     "BenchmarkResolutionError",
+    "DesignRequest",
     "EnsembleError",
     "EnsembleMember",
     "EnsembleRequest",
@@ -371,6 +428,7 @@ __all__ = [
     "device_snapshot",
     "enable_cli_pe_db_access",
     "ensure_job",
+    "execute_design",
     "execute_ensemble",
     "execute_evaluation",
     "execute_training",
@@ -387,6 +445,9 @@ __all__ = [
     "list_job_summaries",
     "list_jobs",
     "list_model_catalog",
+    "delete_weight",
+    "delete_weights",
+    "list_registered_weights",
     "list_weight_entries",
     "load_active_plugins",
     "load_training_request",

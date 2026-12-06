@@ -30,6 +30,18 @@ impl BackendState {
         guard.as_ref().map(|r| r.urls.clone())
     }
 
+    pub fn is_running(&self) -> bool {
+        self.inner
+            .lock()
+            .map(|guard| guard.is_some())
+            .unwrap_or(false)
+    }
+
+    pub fn restart(&self, paths: &AppPaths) -> Result<BackendUrls, String> {
+        self.stop();
+        self.start(paths)
+    }
+
     pub fn start(&self, paths: &AppPaths) -> Result<BackendUrls, String> {
         {
             let guard = self.inner.lock().map_err(|_| "Backend lock poisoned")?;
@@ -47,6 +59,8 @@ impl BackendState {
             .map_err(|e| format!("Failed to create datasets dir: {e}"))?;
         std::fs::create_dir_all(&paths.weights_dir)
             .map_err(|e| format!("Failed to create weights dir: {e}"))?;
+        std::fs::create_dir_all(&paths.experiments_dir)
+            .map_err(|e| format!("Failed to create experiments dir: {e}"))?;
 
         let pe_db_port = allocate_free_port()?;
         let pe_ensemble_port = allocate_free_port()?;
@@ -154,6 +168,7 @@ fn spawn_uvicorn(
     cmd.env("DATA_ROOT", &paths.datasets_dir);
     cmd.env("MODEL_ROOT", &paths.vendor_models_dir);
     cmd.env("WEIGHTS_ROOT", &paths.weights_dir);
+    cmd.env("EXPERIMENTS_ROOT", &paths.experiments_dir);
     if let Some(url) = pe_db_url {
         cmd.env("PE_DB_URL", url);
     }

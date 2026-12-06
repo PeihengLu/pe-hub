@@ -1,5 +1,5 @@
-import { memo, useMemo } from 'react'
-import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { memo, useEffect, useMemo } from 'react'
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react'
 import clsx from 'clsx'
 import {
   PORT_COLORS,
@@ -20,12 +20,10 @@ function PortHandle({
   id,
   port,
   type,
-  top,
 }: {
   id: string
   port: PipelinePortKind
   type: 'source' | 'target'
-  top: number
 }) {
   return (
     <Handle
@@ -33,7 +31,6 @@ function PortHandle({
       type={type}
       position={type === 'target' ? Position.Left : Position.Right}
       style={{
-        top,
         background: PORT_COLORS[port],
         width: 11,
         height: 11,
@@ -82,17 +79,21 @@ function PortRows({
 }) {
   const rows = Math.max(inputs.length, outputs.length, 1)
   return (
-    <div className="px-3 py-2 space-y-1.5">
+    <div className="py-2 space-y-1.5">
       {Array.from({ length: rows }, (_, index) => {
         const input = inputs[index]
         const output = outputs[index]
-        const top = 58 + index * 24
         return (
-          <div key={index} className="flex items-center justify-between gap-3 min-h-[1.25rem]">
-            <span className="text-[11px] text-ink-muted">{input?.label ?? ''}</span>
-            <span className="text-[11px] text-ink-muted text-right">{output?.label ?? ''}</span>
-            {input && <PortHandle id={input.id} port={input.port} type="target" top={top} />}
-            {output && <PortHandle id={output.id} port={output.port} type="source" top={top} />}
+          <div
+            key={index}
+            className="relative flex items-center justify-between gap-3 px-3 min-h-[1.25rem]"
+          >
+            {input && <PortHandle id={input.id} port={input.port} type="target" />}
+            <span className="text-[11px] leading-none text-ink-muted">{input?.label ?? ''}</span>
+            <span className="text-[11px] leading-none text-ink-muted text-right">
+              {output?.label ?? ''}
+            </span>
+            {output && <PortHandle id={output.id} port={output.port} type="source" />}
           </div>
         )
       })}
@@ -128,6 +129,7 @@ export const DataPipelineNode = memo(function DataPipelineNode(props: NodeProps)
 
 export const TunePipelineNode = memo(function TunePipelineNode(props: NodeProps) {
   const data = props.data as unknown as TuneNodeData
+  const updateNodeInternals = useUpdateNodeInternals()
   const outputs = useMemo(() => {
     const list: Array<{ id: string; label: string; port: PipelinePortKind }> = [
       { id: 'hparams', label: 'hparams', port: 'hparams' },
@@ -137,6 +139,10 @@ export const TunePipelineNode = memo(function TunePipelineNode(props: NodeProps)
     }
     return list
   }, [data.registerBestWeights])
+
+  useEffect(() => {
+    updateNodeInternals(props.id)
+  }, [props.id, outputs.length, updateNodeInternals])
 
   return (
     <NodeCard
@@ -158,14 +164,25 @@ export const TunePipelineNode = memo(function TunePipelineNode(props: NodeProps)
 
 export const TrainPipelineNode = memo(function TrainPipelineNode(props: NodeProps) {
   const data = props.data as unknown as TrainNodeData & { _foldPorts?: FoldPort[] }
+  const updateNodeInternals = useUpdateNodeInternals()
   const outputs = (data._foldPorts ?? weightOutPorts(undefined)).map((port) => ({
     id: port.id,
     label: port.label,
     port: 'weights' as const,
   }))
+  const outputKey = outputs.map((port) => port.id).join(',')
+
+  useEffect(() => {
+    updateNodeInternals(props.id)
+  }, [props.id, outputKey, updateNodeInternals])
 
   return (
-    <NodeCard selected={props.selected} kind="Train" label={data.label} detail={data.device}>
+    <NodeCard
+      selected={props.selected}
+      kind="Train"
+      label={data.label}
+      detail={`${data.device} · ${data.optimizer || 'adam'}`}
+    >
       <PortRows
         inputs={[
           { id: 'model', label: 'model', port: 'model' },
@@ -180,14 +197,25 @@ export const TrainPipelineNode = memo(function TrainPipelineNode(props: NodeProp
 
 export const FineTunePipelineNode = memo(function FineTunePipelineNode(props: NodeProps) {
   const data = props.data as unknown as FineTuneNodeData & { _foldPorts?: FoldPort[] }
+  const updateNodeInternals = useUpdateNodeInternals()
   const outputs = (data._foldPorts ?? weightOutPorts(undefined)).map((port) => ({
     id: port.id,
     label: port.label,
     port: 'weights' as const,
   }))
+  const outputKey = outputs.map((port) => port.id).join(',')
+
+  useEffect(() => {
+    updateNodeInternals(props.id)
+  }, [props.id, outputKey, updateNodeInternals])
 
   return (
-    <NodeCard selected={props.selected} kind="Fine-tune" label={data.label} detail={data.device}>
+    <NodeCard
+      selected={props.selected}
+      kind="Fine-tune"
+      label={data.label}
+      detail={`${data.device} · ${data.optimizer || 'adam'}`}
+    >
       <PortRows
         inputs={[
           { id: 'model', label: 'model', port: 'model' },
@@ -203,12 +231,17 @@ export const FineTunePipelineNode = memo(function FineTunePipelineNode(props: No
 
 export const EnsemblePipelineNode = memo(function EnsemblePipelineNode(props: NodeProps) {
   const data = props.data as unknown as EnsembleNodeData
+  const updateNodeInternals = useUpdateNodeInternals()
   const slots = ensembleMemberCount(data)
   const inputs = Array.from({ length: slots }, (_, index) => ({
     id: `weights_in_${index}`,
     label: `member ${index + 1}`,
     port: 'weights' as const,
   }))
+
+  useEffect(() => {
+    updateNodeInternals(props.id)
+  }, [props.id, slots, updateNodeInternals])
 
   return (
     <NodeCard

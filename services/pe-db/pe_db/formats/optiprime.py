@@ -8,6 +8,7 @@ import pandas as pd
 
 from pe_common.sequence_utils import normalize_target_dna, remove_padding, sanitize_dna_sequence
 
+from ..catalog.studies import resolve_harvest_time_hours
 from .common import (
     ProgressCallback,
     _col_as_series,
@@ -150,8 +151,12 @@ def _assay_defaults(
 
     cell = _vendor_cell_type(cell_line)
     pe_type = _pe_type_from_system(pe_system, cell_line)
+    catalog_hours = resolve_harvest_time_hours(study, dataset, cell_line, pe_system)
 
-    # Hsu Lib-MMR / Lib-CV: BlpI_F+E epegRNA + PEmax, HEK 3 d / HeLa 5 d.
+    def _time_days(fallback_days: float) -> float:
+        return catalog_hours / 24.0 if catalog_hours is not None else fallback_days
+
+    # Hsu Lib-MMR / Lib-CV: BlpI_F+E epegRNA + PEmax, HEK 3 d (72 h) / HeLa 5 d (120 h).
     if study_key == "optiprime":
         return {
             "scaffold_name": _SCAFFOLD_BLPI_FE,
@@ -159,11 +164,11 @@ def _assay_defaults(
             "cas9_type": "PEmax-Cas9",
             "cas9_pam": "SpNGG",
             "pe_type": pe_type,
-            "time": 3.0 if cell == "HEK293T" else 5.0,
+            "time": _time_days(3.0 if cell == "HEK293T" else 5.0),
             "group": _vendor_group(study, cell_line),
         }
 
-    # DeepPE (process_ykim): conventional scaffold, PE2-Cas9, no epeg, ~3 d.
+    # DeepPE (Kim et al. 2021): conventional scaffold, PE2-Cas9, no epeg.
     # YKim_* is not in the shipped ensemble; group falls back to a trained key.
     if study_key == "deeppe":
         return {
@@ -172,11 +177,11 @@ def _assay_defaults(
             "cas9_type": "PE2-Cas9",
             "cas9_pam": "SpNGG",
             "pe_type": "PE2",
-            "time": 3.0,
+            "time": _time_days(4.8),
             "group": _vendor_group(study, cell_line),
         }
 
-    # DeepPrime / ClinVar (process_hkim): PE2 or PEmax, epeg when labelled, ~7–8 d.
+    # DeepPrime / ClinVar (process_hkim): PE2 or PEmax, epeg when labelled, 7/8/10 d.
     if study_key == "deepprime":
         is_max = "max" in pe_key
         is_epeg = "epeg" in pe_key or "epegrna" in pe_key
@@ -187,11 +192,11 @@ def _assay_defaults(
             "cas9_type": "PEmax-Cas9" if is_max else "PE2-Cas9",
             "cas9_pam": "SpNRCH" if is_nrch else "SpNGG",
             "pe_type": pe_type if pe_type in {"PE2", "PE4"} else "PE2",
-            "time": 8.0 if "clinvar" in dataset_key else 7.0,
+            "time": _time_days(8.0 if "clinvar" in dataset_key else 7.0),
             "group": _vendor_group(study, cell_line),
         }
 
-    # PRIDICT / PRIDICT2 (process_schwank): only cas9 / pe_type / time=7.
+    # PRIDICT / PRIDICT2 (process_schwank): cas9 / pe_type / catalog time (7 d in vitro; 6-7 wk in vivo).
     # Missing scaffold/motif then take format_pe_df defaults (SpCas9_OG + tevoPreQ1).
     if study_key in {"pridict1", "pridict2"}:
         is_max = "max" in pe_key
@@ -201,11 +206,11 @@ def _assay_defaults(
             "cas9_type": "PEmax-Cas9" if is_max else "PE2-Cas9",
             "cas9_pam": "SpNGG",
             "pe_type": pe_type,
-            "time": 7.0,
+            "time": _time_days(7.0),
             "group": _vendor_group(study, cell_line),
         }
 
-    # Anzalone 2019 endogenous: conventional pegRNA, PE2-Cas9, no epeg.
+    # Anzalone 2019 endogenous: conventional pegRNA, PE2-Cas9, no epeg, 72 h (3 d).
     if study_key == "anzalone":
         return {
             "scaffold_name": _SCAFFOLD_CONVENTIONAL,
@@ -213,11 +218,24 @@ def _assay_defaults(
             "cas9_type": "PE2-Cas9",
             "cas9_pam": "SpNGG",
             "pe_type": "PE2",
-            "time": 3.0,
+            "time": _time_days(3.0),
+            "group": _vendor_group(study, cell_line),
+        }
+
+    # Fei 2025 Fig. 2b mpegRNA PE2 endogenous: conventional scaffold, no epeg, 120 h (5 d).
+    if study_key == "fei":
+        return {
+            "scaffold_name": _SCAFFOLD_CONVENTIONAL,
+            "motif": "none",
+            "cas9_type": "PE2-Cas9",
+            "cas9_pam": "SpNGG",
+            "pe_type": "PE2",
+            "time": _time_days(5.0),
             "group": _vendor_group(study, cell_line),
         }
 
     # MinSePIE: conventional or near-OG_F+E scaffolds; PE2; epeg only when labelled.
+    # 120 h (5 d) for HEK293T plasmid transfection; 168 h (7 d) for HAP1 PiggyBac dox induction.
     if study_key == "minsepie":
         is_epeg = "epeg" in pe_key or "epegrna" in pe_key
         scaffold = _SCAFFOLD_OG_FE if "codon" in dataset_key or "18nt" in dataset_key else _SCAFFOLD_CONVENTIONAL
@@ -227,7 +245,7 @@ def _assay_defaults(
             "cas9_type": "PE2-Cas9",
             "cas9_pam": "SpNGG",
             "pe_type": "PE2",
-            "time": 3.0,
+            "time": _time_days(5.0),
             "group": _vendor_group(study, cell_line),
         }
 
@@ -238,7 +256,7 @@ def _assay_defaults(
         "cas9_type": "PEmax-Cas9",
         "cas9_pam": "SpNGG",
         "pe_type": pe_type,
-        "time": 5.0,
+        "time": _time_days(5.0),
         "group": _vendor_group(study, cell_line),
     }
 
@@ -319,7 +337,15 @@ def standardized_to_optiprime_dataframe(
     # Hsu's Lib-MMR/Lib-CV labels and ODE outputs are fractions. These source
     # studies store percentage points in the standardized catalog. Use source
     # provenance rather than max(label), which fails on low-efficiency subsets.
-    if _norm_key(study) in {"deeppe", "deepprime", "pridict1", "pridict2", "anzalone", "minsepie"}:
+    if _norm_key(study) in {
+        "deeppe",
+        "deepprime",
+        "pridict1",
+        "pridict2",
+        "anzalone",
+        "minsepie",
+        "fei",
+    }:
         efficiency = efficiency / 100.0
     assay = _assay_defaults(
         study=study,

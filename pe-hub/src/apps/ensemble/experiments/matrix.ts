@@ -25,7 +25,9 @@ export interface ExperimentSpec {
   modelIds: string[]
   conditionIds: string[]
   protocol: ProtocolSpec
-  source: 'recorded' | 'draft' | 'saved'
+  source: 'recorded' | 'draft' | 'saved' | 'synced'
+  /** Optional explicit seed runs (e.g. synced from the user's experiments directory). */
+  runs?: RecordedSeed[]
 }
 
 export interface SeedPoint {
@@ -97,8 +99,24 @@ export function formatNumber(value: number): string {
 function pointsFor(
   modelId: string,
   conditionId: string,
-  protocol: ProtocolSpec
+  protocol: ProtocolSpec,
+  explicitRuns?: RecordedSeed[]
 ): SeedPoint[] {
+  if (explicitRuns) {
+    return explicitRuns
+      .filter((run) => run.model === modelId && run.bench === conditionId)
+      .sort((a, b) => a.seed - b.seed)
+      .map((run) => ({
+        seed: run.seed,
+        pearson: run.pearson,
+        spearman: run.spearman,
+        mse: run.mse,
+        bestTrial: run.bestTrial,
+        bestValue: run.bestValue,
+        runId: run.runId,
+        weightsId: run.weightsId,
+      }))
+  }
   if (!protocolMatchesRecorded(protocol)) return []
   const wanted = new Set(protocolSeeds(protocol))
   const runs = runsByCell.get(`${modelId}\0${conditionId}`) ?? []
@@ -122,7 +140,7 @@ export function buildMatrix(spec: ExperimentSpec): MatrixCell[] {
   const cells: MatrixCell[] = []
   for (const conditionId of spec.conditionIds) {
     for (const modelId of spec.modelIds) {
-      const points = pointsFor(modelId, conditionId, spec.protocol)
+      const points = pointsFor(modelId, conditionId, spec.protocol, spec.runs)
       cells.push({
         modelId,
         conditionId,

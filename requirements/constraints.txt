@@ -14,4 +14,6 @@ lightgbm>=3.0.0,<=3.3.5
 numpy>=1.24,<3
 pandas>=1.3,<2.4
 scikit-learn>=1.3,<1.7
-scipy>=1.10,<1.16
+# 1.17 rewrote PROPACK in C. 1.15.x macOS wheels fail dyld on Darwin 27
+# (_spropack __thread_bss zero-fill).
+scipy>=1.17,<1.18

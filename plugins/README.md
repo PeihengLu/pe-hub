@@ -1,8 +1,11 @@
 # Model plugins
 
-A **plugin** is a self-contained directory that adds a new prime-editing model to PE Database and PE Ensemble without editing core source. Once **active**, the model appears in PE Hub (Train, Benchmark, Add Model) and in the training CLI (`python -m pe_ensemble.train_models`).
+A **plugin** is a self-contained directory that adds a new prime-editing model to PE Database and PE Ensemble without editing core source. Once **active**, the model appears in PE Hub (Train, Benchmark, Add Model) and in the training CLI (`peen train`).
 
-Both services read the same tree (default: `<repo>/plugins`, override with `PLUGINS_ROOT`).
+Both services read two trees:
+
+- `<repo>/plugins` — local workspace for uploads (`PLUGINS_ROOT`). 
+- `<repo>/vendor/plugins` — vendor models committed with the repository (`VENDOR_PLUGINS_ROOT`). 
 
 ```
 plugins/<name>/
@@ -33,8 +36,11 @@ Only plugins with `"status": "active"` in `.state.json` are registered at startu
 | **Row order** | `convert()` returns same row count and index as input |
 | **Output columns** | Every column listed in `format.output_columns` is present and non-empty after convert |
 | **Label column** | Ground-truth column (e.g. `Efficiency`) listed in manifest and produced by convert |
-| **Dependencies** | All imports available in the runtime env (no auto-`pip install`) |
-| **Weights** (optional) | Under `weights/<id>/`; ids match manifest `weights[].id` |
+| **Dependencies** | Imports must already be installed, or the third-party package must be inside the bundle (no auto-`pip install`) |
+| **Weights** (optional) | Under `weights/<id>/`; ids match manifest `weights[].id`. Smoke eval does not need them |
+| **Zip root** | `manifest.yaml` at the archive root, not nested in an extra folder |
+| **Scalar output** | `predict()` returns one float per row; multi-outcome models collapse to `label_column` |
+| **Smoke train** | `train()` honors `epochs`. Validation passes `{"epochs": 1}` on a few rows, 120s CPU limit |
 
 Run through **Validate** in PE Hub (or `POST /models/plugins/{name}/validate`) before activating. Pending or rejected plugins are ignored by Train, Benchmark, and the CLI.
 
@@ -56,7 +62,7 @@ plugins/my_model/
       weights.pt
 ```
 
-You can also upload a **zip** with the same layout via Add Model (paths must be relative; no `..`).
+You can also upload a **zip** with the same layout via Add Model (paths must be relative; no `..`). Files must sit at the zip root (`manifest.yaml`, not `my_model/manifest.yaml`). If the model is its own Python package, put that package inside the bundle so the wrapper can import it, or install it in the service environment before upload.
 
 ### 1.2 `manifest.yaml`
 
@@ -252,7 +258,8 @@ python -c "from pe_ensemble.plugin_loader import load_active_plugins; from pe_en
 
 | Variable | Default | Used by |
 |----------|---------|---------|
-| `PLUGINS_ROOT` | `<repo>/plugins` | PE-DB, PE Ensemble, CLI |
+| `PLUGINS_ROOT` | `<repo>/plugins` | PE-DB, PE Ensemble, CLI. Local uploads only |
+| `VENDOR_PLUGINS_ROOT` | `<repo>/vendor/plugins` | PE-DB, PE Ensemble, CLI. Shipped vendor models |
 | `WEIGHTS_ROOT` | `services/pe-ensemble/weights` | PE Ensemble, CLI |
 | `PE_DB_URL` | `http://localhost:8000` | PE Ensemble **web service** only (HTTP to PE-DB) |
 | `TRAINING_JOBS_ROOT` | `services/pe-ensemble/jobs` | CLI job state and logs |
@@ -289,7 +296,38 @@ Prepare bundle (manifest + convert + wrapper [+ weights])
         └─► PE-DB: convert registered as format=
         │
         ├─► PE Hub: Train / Benchmark
-        └─► CLI: python -m pe_ensemble.train_models --model <name> …
+        └─► CLI: peen train --model <name> …
 ```
 
 For maintainers and API details, see `docs/add-new-model-plugins.md`.
+
+---
+
+## 7. Promote a plugin to a vendor model
+
+A vendor model is the same bundle, committed to this repository. deepprime, oped, pridict2, and optiprime stay built in. New models do not get a new entry in `pe_ensemble/models/registry.py`.
+
+1. Develop and activate the plugin locally (Upload, Validate, Activate). It lives in `plugins/<name>/`.
+2. Move it out of the local workspace. On Add Model, click **Make vendor**, or run:
+
+   ```bash
+   peen plugins promote <name>
+   ```
+
+   This moves the bundle to `vendor/plugins/<name>/`, sets `distribution: vendor`, and reloads the model. `plugins/` does not keep a copy.
+3. Commit `vendor/plugins/<name>/` (`manifest.yaml`, `convert.py`, `wrapper.py`, any vendored model package, and `.state.json` with `"status": "active"`) in a pull request.
+4. New imports go in the service environment (see `services/pe-ensemble/pyproject.toml`). `lightning` is already pinned.
+5. CI should run the same validation harness (`validate_plugin_directory`).
+
+On a fresh clone the loader registers that directory with `source: vendor`. Add Model shows a vendor badge and refuses Delete and replace-upload. Removing a vendor model is another pull request.
+
+Worked example: `vendor/plugins/pe_uncert/` (crispAIPE). That trial is why the notes below are in the author guide.
+
+### What the template does not spell out
+
+- PE-DB locations are interval endpoints (`protospacer_location_l` / `protospacer_location_r`, and the same for PBS and RTT), not binary masks or `"[start, end]"` strings. Build those in `convert()`.
+- Sequences are variable length. If the model needs a fixed length, pad or truncate in `convert()`. The smoke fixture includes short sequences.
+- When only `editing_efficiency` is present, derive the other outcome fractions yourself. `predict()` still returns one float, and `evaluate()` reads `format.label_column`.
+- `train(..., hyperparameters={"epochs": 1})` must finish on CPU. Manifest defaults can stay at the real training values; the harness overrides `epochs`.
+- Upstream repositories often ship no checkpoints. `save_to_registry` is what the smoke eval loads.
+

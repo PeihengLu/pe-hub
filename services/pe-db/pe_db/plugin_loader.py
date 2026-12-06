@@ -15,7 +15,6 @@ from pe_common.plugins import (
     list_active_plugin_dirs,
     load_manifest,
     load_module_from_file,
-    plugins_root,
 )
 
 from .format_registry import is_format_registered, register_format, unregister_format
@@ -132,9 +131,12 @@ def _register_plugin_format(plugin_dir: Path, manifest: PluginManifest) -> None:
 
 
 def load_active_plugins(root: Optional[Path] = None) -> List[str]:
-    """Scan ``PLUGINS_ROOT`` and register active plugin converters."""
+    """Register active plugin converters.
+
+    Pass ``root`` to scan one directory. The default scan includes the local
+    workspace and ``vendor/plugins/``.
+    """
     global _loaded_plugins, _quarantined_plugins
-    root = root or plugins_root()
     loaded: List[str] = []
 
     for plugin_dir in list_active_plugin_dirs(root):
@@ -174,7 +176,6 @@ def unregister_plugin(name: str) -> None:
 
 def reload_active_plugins(root: Optional[Path] = None) -> List[str]:
     """Unregister plugin formats then reload all active plugins."""
-    root = root or plugins_root()
     for name in list(_plugin_format_names):
         unregister_plugin(name)
     return load_active_plugins(root)

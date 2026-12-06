@@ -6,9 +6,11 @@ from pathlib import Path
 import pytest
 
 from pe_common.plugins import (
+    PluginError,
     activate_plugin,
     load_manifest,
     parse_manifest,
+    parse_manifest_data,
     plugin_status,
     validate_plugin_name,
 )
@@ -64,3 +66,48 @@ def test_activate_plugin_writes_state(tmp_path: Path):
     state = activate_plugin(plugin_dir)
     assert state["status"] == "active"
     assert plugin_status(plugin_dir) == "active"
+
+
+def test_distribution_defaults_to_plugin():
+    manifest = parse_manifest_data(
+        {
+            "name": "my_model",
+            "version": "0.1.0",
+            "display_name": "My",
+            "description": "desc",
+            "format": {
+                "module": "convert.py",
+                "entrypoint": "convert",
+            },
+            "model": {
+                "module": "wrapper.py",
+                "class": "MyModelWrapper",
+                "pe_db_format": "my_model",
+                "weight_format": "my_model_weights",
+            },
+        }
+    )
+    assert manifest.distribution == "plugin"
+
+
+def test_distribution_vendor_and_reject_unknown():
+    payload = {
+        "name": "my_model",
+        "version": "0.1.0",
+        "display_name": "My",
+        "description": "desc",
+        "distribution": "vendor",
+        "format": {
+            "module": "convert.py",
+            "entrypoint": "convert",
+        },
+        "model": {
+            "module": "wrapper.py",
+            "class": "MyModelWrapper",
+            "pe_db_format": "my_model",
+            "weight_format": "my_model_weights",
+        },
+    }
+    assert parse_manifest_data(payload).distribution == "vendor"
+    with pytest.raises(PluginError, match="distribution"):
+        parse_manifest_data({**payload, "distribution": "builtin"})

@@ -33,6 +33,10 @@ All cells use `--protocol holdout_3` (no author folds). Base seed 42 → seeds 4
 
 Models × benchmarks × seeds = **135 jobs** (15 × 3 × 3). Each job: 10 HPO trials + 1 final train + eval.
 
+crispAIPE uses the same panels in
+[`pe-uncert-benchmark`](../pe-uncert-benchmark/README.md) (45 jobs). It is not
+part of `MODELS_ALL` here, so a scratch-matrix submit does not retrain it.
+
 ### Re-run only the unpooled conditions
 
 If an older run pooled Library-Diverse / Lib-MMR / Lib-CV, re-submit just those
