@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
+  BackgroundVariant,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
@@ -8,6 +10,9 @@ import {
   addEdge,
   useEdgesState,
   useNodesState,
+  useReactFlow,
+  useStore,
+  useStoreApi,
   type Connection,
   type Edge,
   type Node,
@@ -73,6 +78,79 @@ const PALETTE: PipelineNodeKind[] = [
 
 const nodeTypes = pipelineNodeTypes as unknown as NodeTypes
 
+const PIPELINE_GRID_SIZE = 20
+const PIPELINE_SNAP_GRID: [number, number] = [PIPELINE_GRID_SIZE, PIPELINE_GRID_SIZE]
+const PIPELINE_SNAP_STORAGE_KEY = 'pe-hub.pipeline-snap.v1'
+
+function readPipelineSnapEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return false
+  try {
+    return localStorage.getItem(PIPELINE_SNAP_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function alignNodesToGrid(nodes: Node[]): Node[] {
+  let changed = false
+  const next = nodes.map((node) => {
+    const x = PIPELINE_GRID_SIZE * Math.round(node.position.x / PIPELINE_GRID_SIZE)
+    const y = PIPELINE_GRID_SIZE * Math.round(node.position.y / PIPELINE_GRID_SIZE)
+    if (x === node.position.x && y === node.position.y) return node
+    changed = true
+    return { ...node, position: { x, y } }
+  })
+  return changed ? next : nodes
+}
+
+function PlusIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden>
+      <path d="M32 18.133H18.133V32h-4.266V18.133H0v-4.266h13.867V0h4.266v13.867H32z" />
+    </svg>
+  )
+}
+
+function MinusIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 5" aria-hidden>
+      <path d="M0 0h32v4.2H0z" />
+    </svg>
+  )
+}
+
+function FullScreenIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden>
+      <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+    </svg>
+  )
+}
+
+function GridSnapIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden>
+      <path d="M0 0h14v14H0zm18 0h14v14H18zM0 18h14v14H0zm18 0h14v14H18z" />
+    </svg>
+  )
+}
+
+function LockIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 32" aria-hidden>
+      <path d="M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0 8 0 4.571 3.429 4.571 7.619v3.048H3.048A3.056 3.056 0 000 13.714v15.238A3.056 3.056 0 003.048 32h18.285a3.056 3.056 0 003.048-3.048V13.714a3.056 3.056 0 00-3.048-3.047zM12.19 24.533a3.056 3.056 0 01-3.047-3.047 3.056 3.056 0 013.047-3.048 3.056 3.056 0 013.048 3.048 3.056 3.056 0 01-3.048 3.047zm4.724-13.866H7.467V7.619c0-2.59 2.133-4.724 4.723-4.724 2.591 0 4.724 2.133 4.724 4.724v3.048z" />
+    </svg>
+  )
+}
+
+function UnlockIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 32" aria-hidden>
+      <path d="M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0c-4.114 1.828-1.37 2.133.305 2.438 1.676.305 4.42 2.59 4.42 5.181v3.048H3.047A3.056 3.056 0 000 13.714v15.238A3.056 3.056 0 003.048 32h18.285a3.056 3.056 0 003.048-3.048V13.714a3.056 3.056 0 00-3.048-3.047zM12.19 24.533a3.056 3.056 0 01-3.047-3.047 3.056 3.056 0 013.047-3.048 3.056 3.056 0 013.048 3.048 3.056 3.056 0 01-3.048 3.047z" />
+    </svg>
+  )
+}
+
 function newId(kind: PipelineNodeKind): string {
   return `${kind}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
 }
@@ -119,6 +197,7 @@ function PipelineCanvasInner({
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dataModalId, setDataModalId] = useState<string | null>(null)
+  const [snapToGrid, setSnapToGrid] = useState(readPipelineSnapEnabled)
   const [runName, setRunName] = useState('pe-hub-pipeline')
   const [runMode, setRunMode] = useState<PipelineRunMode>('local')
   const [manualExperimentsDir, setManualExperimentsDir] = useState('./experiments')
@@ -129,6 +208,37 @@ function PipelineCanvasInner({
   const experimentsDir = isDesktop
     ? desktopStatus?.experimentsDir || manualExperimentsDir
     : manualExperimentsDir
+
+  useEffect(() => {
+    if (typeof localStorage === 'undefined') return
+    try {
+      localStorage.setItem(PIPELINE_SNAP_STORAGE_KEY, snapToGrid ? '1' : '0')
+    } catch {
+      // Ignore storage errors (private browsing, quota).
+    }
+  }, [snapToGrid])
+
+  const toggleSnapToGrid = () => {
+    const next = !snapToGrid
+    setSnapToGrid(next)
+    if (next) setNodes((current) => alignNodesToGrid(current))
+  }
+
+  const { zoomIn, zoomOut, fitView } = useReactFlow()
+  const store = useStoreApi()
+  const isInteractive = useStore(
+    (state) => state.nodesDraggable || state.nodesConnectable || state.elementsSelectable
+  )
+  const maxZoomReached = useStore((state) => state.transform[2] >= state.maxZoom)
+  const minZoomReached = useStore((state) => state.transform[2] <= state.minZoom)
+  const toggleInteractive = () => {
+    const next = !isInteractive
+    store.setState({
+      nodesDraggable: next,
+      nodesConnectable: next,
+      elementsSelectable: next,
+    })
+  }
 
   const {
     data: models,
@@ -265,7 +375,8 @@ function PipelineCanvasInner({
   const addBlock = (kind: PipelineNodeKind) => {
     const id = newId(kind)
     const data = createNodeData(kind, nodes.length) as unknown as Record<string, unknown>
-    const offset = nodes.length * 24
+    const step = snapToGrid ? PIPELINE_GRID_SIZE : 24
+    const offset = nodes.length * step
     const node: Node = {
       id,
       type: kind,
@@ -404,7 +515,7 @@ function PipelineCanvasInner({
           </div>
         </Card>
 
-        <div className="h-[34rem] rounded-xl border border-line bg-canvas overflow-hidden">
+        <div className="pipeline-canvas h-[34rem] rounded-xl border border-line bg-canvas overflow-hidden">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -415,11 +526,63 @@ function PipelineCanvasInner({
             onSelectionChange={onSelectionChange}
             onNodeDoubleClick={onNodeDoubleClick}
             nodeTypes={nodeTypes}
+            snapToGrid={snapToGrid}
+            snapGrid={PIPELINE_SNAP_GRID}
             fitView
             proOptions={{ hideAttribution: true }}
           >
-            <Background gap={18} color="#d4c4b0" />
-            <Controls />
+            <Background
+              gap={PIPELINE_GRID_SIZE}
+              color={snapToGrid ? '#c4b09a' : '#d4c4b0'}
+              variant={snapToGrid ? BackgroundVariant.Lines : BackgroundVariant.Dots}
+            />
+            <Controls showZoom={false} showFitView={false} showInteractive={false}>
+              <ControlButton
+                data-label="Zoom in"
+                aria-label="Zoom in"
+                onClick={() => zoomIn()}
+                disabled={maxZoomReached}
+              >
+                <PlusIcon />
+              </ControlButton>
+              <ControlButton
+                data-label="Zoom out"
+                aria-label="Zoom out"
+                onClick={() => zoomOut()}
+                disabled={minZoomReached}
+              >
+                <MinusIcon />
+              </ControlButton>
+              <ControlButton
+                data-label="Full screen"
+                aria-label="Full screen"
+                onClick={() => fitView()}
+              >
+                <FullScreenIcon />
+              </ControlButton>
+              <ControlButton
+                className="pipeline-snap-control"
+                data-label="Snap to grid"
+                aria-pressed={snapToGrid}
+                aria-label="Snap to grid"
+                onClick={toggleSnapToGrid}
+                style={
+                  snapToGrid
+                    ? { background: '#c9a227', color: '#271416' }
+                    : undefined
+                }
+              >
+                <GridSnapIcon />
+              </ControlButton>
+              <ControlButton
+                className="react-flow__controls-interactive"
+                data-label="Lock grid"
+                aria-label="Lock grid"
+                onClick={toggleInteractive}
+              >
+                {isInteractive ? <UnlockIcon /> : <LockIcon />}
+              </ControlButton>
+            </Controls>
             <MiniMap
               pannable
               zoomable
