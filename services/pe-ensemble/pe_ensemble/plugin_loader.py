@@ -132,7 +132,24 @@ def _register_plugin_model(plugin_dir: Path, manifest: PluginManifest) -> None:
 
     wrapper_class = _import_wrapper_class(plugin_dir, manifest)
     hyperparameters = manifest.model.hyperparameters
-    architecture_builder = _hyperparameter_architecture_builder(hyperparameters)
+    custom_arch_builder = getattr(wrapper_class, "build_architecture", None)
+    architecture_builder = (
+        custom_arch_builder
+        if callable(custom_arch_builder)
+        else _hyperparameter_architecture_builder(hyperparameters)
+    )
+    custom_arch_cli = getattr(wrapper_class, "architecture_from_cli", None)
+    architecture_from_cli = (
+        custom_arch_cli if callable(custom_arch_cli) else (lambda _args: {})
+    )
+    custom_list_weights = getattr(wrapper_class, "list_available_weight_entries", None)
+    list_weight_entries = custom_list_weights if callable(custom_list_weights) else None
+    custom_validate_weight = getattr(wrapper_class, "validate_weight_selection", None)
+    validate_weight = custom_validate_weight if callable(custom_validate_weight) else None
+
+    model_type = manifest.model.model_type or (
+        "vendor" if manifest.distribution == "vendor" else "plugin"
+    )
 
     model_registry.register(
         ModelSpec(
@@ -140,10 +157,13 @@ def _register_plugin_model(plugin_dir: Path, manifest: PluginManifest) -> None:
             wrapper_class=wrapper_class,
             display_name=manifest.display_name,
             description=manifest.description,
-            model_type="vendor" if manifest.distribution == "vendor" else "plugin",
+            model_type=model_type,
             pe_db_format=manifest.model.pe_db_format,
             weight_format=manifest.model.weight_format,
             architecture_builder=architecture_builder,
+            architecture_from_cli=architecture_from_cli,
+            list_weight_entries=list_weight_entries,
+            validate_weight=validate_weight,
             source=manifest.distribution,
         )
     )

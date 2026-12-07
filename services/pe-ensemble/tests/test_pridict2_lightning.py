@@ -12,7 +12,7 @@ from pe_ensemble.models.pridict2_wrapper import (
     uses_distribution_decoder,
     _PRIDICT2LightningModule,
 )
-from pridict2.pridict.pridictv2.model import MLPDecoder, MLPDecoderDistribution
+from pridict.pridictv2.model import MLPDecoder, MLPDecoderDistribution
 
 
 def test_build_pridict_loss_kld():

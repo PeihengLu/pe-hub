@@ -1,6 +1,6 @@
 # Shipped plugin models
 
-Vendor models that started as plugins live here, one directory per model. `plugins/` is only the local upload workspace. `vendor/models/` is the upstream checkout for deepprime, oped, pridict2, and optiprime, and is not where these bundles go.
+All shipped vendor models live here, one directory per model (`deepprime`, `oped`, `pridict2`, `optiprime`, `pe_uncert`). Each bundle adapts an untouched upstream repository under `vendor/models/<name>/` (or bundles its own source) via `manifest.yaml`, `convert.py`, `adapter.py`, and `wrapper.py`. `plugins/` is only the local upload workspace.
 
 Move an active local plugin here with **Make vendor** on Add Model, or:
 

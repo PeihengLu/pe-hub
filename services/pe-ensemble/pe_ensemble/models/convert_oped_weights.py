@@ -33,11 +33,9 @@ _LEGACY_MODULE_ALIASES = ("train_model", "models")
 
 
 def _install_legacy_module_aliases() -> None:
-    vendor_root = resolve_vendor_models_path()
-    if str(vendor_root) not in sys.path:
-        sys.path.insert(0, str(vendor_root))
+    from .oped_wrapper import _adapter as oped_adapter
 
-    from oped.pegRNA_PredictingCodes import train_model as oped_train_model
+    oped_train_model, _ = oped_adapter.load_upstream_oped()
 
     for alias in _LEGACY_MODULE_ALIASES:
         sys.modules.setdefault(alias, oped_train_model)

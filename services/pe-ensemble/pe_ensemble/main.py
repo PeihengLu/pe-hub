@@ -126,9 +126,9 @@ class PredictionRequest(BaseModel):
 
 def _default_weight_id_for_model(model_name: str, model: Any) -> Optional[str]:
     if model_name == "deepprime":
-        from deepprime.models.load_model import load_deepprime
+        from .models.deepprime_wrapper import _adapter as deepprime_adapter
 
-        _, model_type = load_deepprime(
+        _, model_type = deepprime_adapter.load_deepprime(
             getattr(model, "pe_system", "PE2max"),
             getattr(model, "cell_type", "HEK293T"),
             silent=True,

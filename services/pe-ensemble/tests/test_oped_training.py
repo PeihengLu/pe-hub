@@ -113,7 +113,8 @@ def test_api_presets_do_not_shadow_user_aliases(tmp_path, mode):
 
 def test_fine_tune_reports_loaded_architecture_and_freezes_backbone(tmp_path, encoded):
     torch.set_num_threads(1)
-    from oped.pegRNA_PredictingCodes.train_model import TransformerEncoderDecoderModelOrder3
+    from pe_ensemble.models.oped_wrapper import _adapter as oped_adapter
+    _, TransformerEncoderDecoderModelOrder3 = oped_adapter.get_oped_model_classes()
     source = OPEDModelWrapper(device=torch.device('cpu'))
     source.model = TransformerEncoderDecoderModelOrder3(
         embedding_size=8, nhead=2, hidden_size=[16]*3,
@@ -154,7 +155,8 @@ def test_short_kmer_channels_have_finite_training_gradients():
 
 
 def test_scratch_default_matches_vendor_decoder_and_hpo_space():
-    from oped.pegRNA_PredictingCodes.train_model import TransformerEncoderDecoderModelOrder3
+    from pe_ensemble.models.oped_wrapper import _adapter as oped_adapter
+    _, TransformerEncoderDecoderModelOrder3 = oped_adapter.get_oped_model_classes()
     from pe_ensemble.training.search_spaces import get_search_space
     from pe_ensemble.training.model_baselines import model_baseline_hyperparameters
     model = OPEDModelWrapper._build_model_from_hparams(small_hparams())
