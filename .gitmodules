@@ -3,11 +3,11 @@
 	url = https://github.com/hkimlab/DeepPrime.git
 [submodule "vendor/models/OPED"]
 	path = vendor/models/oped
-	url = https://github.com/xuhao-1/OPED.git
+	url = https://github.com/wenjiegroup/OPED.git
 	branch = master
 [submodule "vendor/models/PRIDICT2"]
 	path = vendor/models/pridict2
-	url = https://github.com/Schwank-Lab/PRIDICT2.git
+	url = https://github.com/uzh-dqbm-cmi/PRIDICT2.git
 [submodule "vendor/models/optiprime"]
 	path = vendor/models/optiprime
 	url = https://github.com/alvin-hsu/optiprime-src.git
