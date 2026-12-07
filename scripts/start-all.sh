@@ -39,7 +39,8 @@ Usage: $(basename "$0") [OPTIONS]
 Start PE Database, PE Ensemble API, and PE Hub (Vite frontend).
 
 Options:
-  --install                 Init submodules and install Python and npm dependencies before starting
+  --install                 Set up Python 3.11 conda env (via setup-python-env.sh), init submodules,
+                            and install Python and npm dependencies before starting
   --no-reload               Disable uvicorn auto-reload on both backends
   --force-reexport          Re-export and re-standardize before starting PE-DB (can take several minutes)
   --pe-db-port PORT         PE Database listen port (default: \$PE_DB_PORT or 8000)
@@ -49,6 +50,7 @@ Options:
 
 Environment:
   Loads \${REPO_ROOT}/.env when present.
+  PE_HUB_CONDA_ENV defaults to pe-hub (used by --install and auto-activation)
   PE_DB_URL defaults to http://localhost:<pe-db-port>
   VITE_ENSEMBLE_API_URL defaults to http://localhost:<ensemble-port>
   --force-reexport runs pedb init --force-export --force-standardize before uvicorn so
@@ -134,28 +136,81 @@ if [[ -n "${PE_ENSEMBLE_PORT_CLI}" ]]; then
     export VITE_ENSEMBLE_API_URL="http://localhost:${PE_ENSEMBLE_PORT}"
 fi
 
-if [[ -z "${CONDA_PREFIX:-}" && -z "${VIRTUAL_ENV:-}" ]]; then
-    if [[ -d "${REPO_ROOT}/venv/bin" ]]; then
+CONDA_ENV_NAME="${PE_HUB_CONDA_ENV:-pe-hub}"
+
+is_conda_base_active() {
+    [[ -n "${CONDA_PREFIX:-}" ]] || return 1
+    if [[ "${CONDA_DEFAULT_ENV:-}" == "base" ]]; then
+        return 0
+    fi
+    if command -v conda >/dev/null 2>&1; then
+        local conda_base
+        conda_base="$(conda info --base 2>/dev/null || true)"
+        [[ -n "${conda_base}" && "${CONDA_PREFIX}" == "${conda_base}" ]]
+        return $?
+    fi
+    return 1
+}
+
+conda_env_exists() {
+    local name="$1"
+    command -v conda >/dev/null 2>&1 || return 1
+    conda env list 2>/dev/null | awk '{print $1}' | grep -qx "${name}"
+}
+
+activate_conda_env() {
+    local name="$1"
+    local conda_base
+    conda_base="$(conda info --base)"
+    # shellcheck disable=SC1091
+    source "${conda_base}/etc/profile.d/conda.sh"
+    conda activate "${name}"
+}
+
+setup_install_python_env() {
+    # Respect an already-active Python 3.11 virtualenv.
+    if [[ -n "${VIRTUAL_ENV:-}" && -x "${VIRTUAL_ENV}/bin/python" ]]; then
+        if [[ "$(pe_hub_python_minor_string "${VIRTUAL_ENV}/bin/python")" == "${PE_HUB_PYTHON_VERSION}" ]]; then
+            return 0
+        fi
+    fi
+
+    if command -v conda >/dev/null 2>&1; then
+        local target_env="${CONDA_ENV_NAME}"
+        if [[ -z "${PE_HUB_CONDA_ENV:-}" && -n "${CONDA_DEFAULT_ENV:-}" ]] && ! is_conda_base_active; then
+            if [[ -n "${CONDA_PREFIX:-}" && -x "${CONDA_PREFIX}/bin/python" ]] \
+                && [[ "$(pe_hub_python_minor_string "${CONDA_PREFIX}/bin/python")" == "${PE_HUB_PYTHON_VERSION}" ]]; then
+                target_env="${CONDA_DEFAULT_ENV}"
+            fi
+        fi
+
+        echo "Setting up conda environment '${target_env}' (Python ${PE_HUB_PYTHON_VERSION}) ..."
+        if [[ "${target_env}" == "pe-hub" ]]; then
+            bash "${REPO_ROOT}/scripts/setup-python-env.sh"
+        else
+            bash "${REPO_ROOT}/scripts/setup-python-env.sh" --name "${target_env}"
+        fi
+        activate_conda_env "${target_env}"
+        return 0
+    fi
+
+    # Fallback to repo-local venv when conda is not installed.
+    if command -v "python${PE_HUB_PYTHON_VERSION}" >/dev/null 2>&1; then
+        echo "conda not found; setting up Python ${PE_HUB_PYTHON_VERSION} venv ..."
+        bash "${REPO_ROOT}/scripts/setup-python-env.sh" --venv
         # shellcheck disable=SC1091
         source "${REPO_ROOT}/venv/bin/activate"
-    elif [[ -d "${REPO_ROOT}/.venv/bin" ]]; then
-        # shellcheck disable=SC1091
-        source "${REPO_ROOT}/.venv/bin/activate"
+        return 0
     fi
-fi
+
+    echo "Error: conda not found and python${PE_HUB_PYTHON_VERSION} is not on PATH." >&2
+    echo "Install Miniconda/Mambaforge (recommended) or Python ${PE_HUB_PYTHON_VERSION}, then re-run." >&2
+    return 1
+}
 
 resolve_python() {
     pe_hub_resolve_python
 }
-
-if ! PYTHON="$(resolve_python)"; then
-    echo "Error: no Python interpreter found on PATH" >&2
-    exit 1
-fi
-
-if ! pe_hub_require_python_version "${PYTHON}"; then
-    echo "Warning: continuing with unsupported Python (install may be incomplete)." >&2
-fi
 
 MIN_NODE_MAJOR=18
 
@@ -334,6 +389,13 @@ start_frontend() {
 }
 
 if [[ "${INSTALL_DEPS}" == true ]]; then
+    setup_install_python_env || exit 1
+
+    if ! PYTHON="$(resolve_python)"; then
+        echo "Error: no Python interpreter found on PATH" >&2
+        exit 1
+    fi
+
     PY_REAL="$("${PYTHON}" -c 'import sys; print(sys.executable)')"
     pe_hub_refuse_system_python "${PY_REAL}" || exit 1
     if ! pe_hub_require_python_version "${PYTHON}"; then
@@ -345,8 +407,51 @@ if [[ "${INSTALL_DEPS}" == true ]]; then
     bash "${REPO_ROOT}/scripts/install-clis.sh"
 
     echo "Installing frontend dependencies ..."
-    (cd "${FRONTEND_DIR}" && npm install)
+    if ! NODE_BIN="$(resolve_node)"; then
+        echo "Error: Node.js ${MIN_NODE_MAJOR}+ is required for the PE Hub frontend (Vite 5)." >&2
+        echo "Install Node 20+ (e.g. conda install nodejs=20) or set NODE_BIN to a modern node binary." >&2
+        exit 1
+    fi
+    if ! NPM="$(resolve_npm)"; then
+        echo "Error: npm is not installed next to ${NODE_BIN}" >&2
+        exit 1
+    fi
+    (
+        cd "${FRONTEND_DIR}"
+        export PATH="$(dirname "${NODE_BIN}"):${PATH}"
+        "${NPM}" install
+    )
     echo "Dependencies installed."
+    if [[ -n "${CONDA_DEFAULT_ENV:-}" ]]; then
+        echo "Tip: run 'conda activate ${CONDA_DEFAULT_ENV}' in your shell to use pedb/peen directly."
+    fi
+else
+    if [[ -z "${VIRTUAL_ENV:-}" ]]; then
+        if [[ -z "${CONDA_PREFIX:-}" ]]; then
+            if [[ -d "${REPO_ROOT}/venv/bin" ]]; then
+                # shellcheck disable=SC1091
+                source "${REPO_ROOT}/venv/bin/activate"
+            elif [[ -d "${REPO_ROOT}/.venv/bin" ]]; then
+                # shellcheck disable=SC1091
+                source "${REPO_ROOT}/venv/bin/activate"
+            elif conda_env_exists "${CONDA_ENV_NAME}"; then
+                echo "Activating conda environment '${CONDA_ENV_NAME}' ..."
+                activate_conda_env "${CONDA_ENV_NAME}"
+            fi
+        elif is_conda_base_active && conda_env_exists "${CONDA_ENV_NAME}"; then
+            echo "Activating conda environment '${CONDA_ENV_NAME}' ..."
+            activate_conda_env "${CONDA_ENV_NAME}"
+        fi
+    fi
+
+    if ! PYTHON="$(resolve_python)"; then
+        echo "Error: no Python interpreter found on PATH" >&2
+        exit 1
+    fi
+
+    if ! pe_hub_require_python_version "${PYTHON}"; then
+        echo "Warning: continuing with unsupported Python (install may be incomplete)." >&2
+    fi
 fi
 
 if ! (cd "${PE_DB_DIR}" && "${PYTHON}" -c "import uvicorn, pe_db.main, pe_db.cli"); then
