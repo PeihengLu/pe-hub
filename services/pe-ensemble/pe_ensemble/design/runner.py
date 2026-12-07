@@ -86,6 +86,7 @@ def _convert_standardized(
     model_format: str,
     *,
     progress_log: ProgressLog,
+    assay_context: Optional[Dict[str, Any]] = None,
 ) -> pd.DataFrame:
     records = _records_for_json(_pe_core_frame(std_df))
     progress_log(f"Converting {len(records)} candidates to format={model_format}")
@@ -97,12 +98,19 @@ def _convert_standardized(
                 "In-process PE-DB convert requires pe-db. "
                 "Install with: pip install -e services/pe-db"
             ) from exc
-        payload = convert_standardized_records(records, format_=model_format)
+        payload = convert_standardized_records(
+            records,
+            format_=model_format,
+            assay_context=assay_context,
+        )
     else:
+        body: Dict[str, Any] = {"records": records, "format": model_format}
+        if assay_context:
+            body["assay_context"] = assay_context
         try:
             response = requests.post(
                 f"{pe_db_url().rstrip('/')}/api/convert",
-                json={"records": records, "format": model_format},
+                json=body,
                 timeout=(10, 600),
             )
         except (requests.RequestException, ValueError, TypeError) as exc:
@@ -236,6 +244,7 @@ def execute_design(
             "message": "Candidates were generated but none satisfied the design ruleset",
         }
 
+    assay_context = request.assay_context()
     member_scores: Dict[str, List[float]] = {}
     uncertainty: Optional[np.ndarray] = None
     if request.mode == "single":
@@ -245,7 +254,12 @@ def execute_design(
             model_format = model_registry.get(model_name).pe_db_format
         except ValueError as exc:
             raise DesignError(str(exc)) from exc
-        native = _convert_standardized(qualified, model_format, progress_log=log)
+        native = _convert_standardized(
+            qualified,
+            model_format,
+            progress_log=log,
+            assay_context=assay_context,
+        )
         scores = np.asarray(
             _predict_member(
                 EnsembleMember(model_name=model_name, weights=weights),
@@ -265,7 +279,12 @@ def execute_design(
                 model_format = model_registry.get(model_name).pe_db_format
             except ValueError as exc:
                 raise DesignError(str(exc)) from exc
-            native = _convert_standardized(qualified, model_format, progress_log=log)
+            native = _convert_standardized(
+                qualified,
+                model_format,
+                progress_log=log,
+                assay_context=assay_context,
+            )
             preds = _predict_member(member, native, device=device, progress_log=log)
             label = f"{model_name}:{member.weights}"
             member_scores[label] = [float(value) for value in preds]

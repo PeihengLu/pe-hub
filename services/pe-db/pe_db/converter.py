@@ -76,6 +76,14 @@ class DataConverter:
         if target_format != "std" and not is_standardized_dataframe(df):
             raise ValueError("Input dataframe is not in standardized schema.")
 
+        from .catalog.studies import resolve_assay_context
+
+        assay_context = resolve_assay_context(
+            study,
+            dataset,
+            cell_line,
+            pe_system,
+        )
         converted = convert_standardized(
             df,
             target_format,
@@ -84,6 +92,7 @@ class DataConverter:
             dataset=dataset,
             cell_line=cell_line,
             pe_system=pe_system,
+            assay_context=assay_context,
         )
 
         if output_file is not None:

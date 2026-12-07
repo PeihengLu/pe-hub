@@ -111,3 +111,42 @@ def test_distribution_vendor_and_reject_unknown():
     assert parse_manifest_data(payload).distribution == "vendor"
     with pytest.raises(PluginError, match="distribution"):
         parse_manifest_data({**payload, "distribution": "builtin"})
+
+
+def test_parse_format_context_fields():
+    manifest = parse_manifest_data(
+        {
+            "name": "ctx_model",
+            "version": "0.1.0",
+            "display_name": "Ctx",
+            "description": "desc",
+            "format": {
+                "module": "convert.py",
+                "entrypoint": "convert",
+                "context_fields": [
+                    {
+                        "name": "harvest_time_hours",
+                        "type": "float",
+                        "default": 120.0,
+                        "min_value": 24.0,
+                    },
+                    {
+                        "name": "scaffold_name",
+                        "type": "string",
+                        "choices": ["SpCas9 (WT)", "F+E"],
+                    },
+                ],
+            },
+            "model": {
+                "module": "wrapper.py",
+                "class": "CtxWrapper",
+                "pe_db_format": "ctx_model",
+                "weight_format": "ctx_weights",
+            },
+        }
+    )
+    assert manifest.format is not None
+    assert len(manifest.format.context_fields) == 2
+    assert manifest.format.context_fields[0].name == "harvest_time_hours"
+    assert manifest.format.context_fields[0].min_value == 24.0
+    assert manifest.format.context_fields[1].choices == ("SpCas9 (WT)", "F+E")

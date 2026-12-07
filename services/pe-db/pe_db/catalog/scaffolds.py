@@ -52,33 +52,33 @@ class PegRNAScaffold:
 PEGRNA_SCAFFOLDS: tuple[PegRNAScaffold, ...] = (
     PegRNAScaffold(
         scaffold_id=SCAFFOLD_ID_CONVENTIONAL,
-        name="Conventional",
+        name="SpCas9 (WT)",
         sequence=SCAFFOLD_CONVENTIONAL,
-        description="Original SpCas9 pegRNA scaffold (Anzalone et al. 2019).",
+        description="Original SpCas9 sgRNA/pegRNA scaffold (Jinek et al. 2012; Anzalone et al. 2019).",
     ),
     PegRNAScaffold(
         scaffold_id=SCAFFOLD_ID_OPTIMIZED,
-        name="Optimized",
+        name="F+E (GC)",
         sequence=SCAFFOLD_OPTIMIZED,
-        description="Engineered scaffold (Chen et al. 2021); default in PRIDICT pegRNA design.",
+        description="GC-flipped F+E scaffold (Dang et al. 2015); used in PRIDICT and DeepPrime.",
     ),
     PegRNAScaffold(
         scaffold_id=SCAFFOLD_ID_MINSEPIE_18NT,
-        name="MinSePIE 18nt insertion",
+        name="F+E",
         sequence=SCAFFOLD_MINSEPIE_18NT,
-        description="Custom scaffold for 18-nt insertion libraries (Koeppel et al. 2023 ST6).",
+        description="Canonical Flip + Extension (F+E) scaffold (Chen et al. 2013; used in MinSePIE 18nt).",
     ),
     PegRNAScaffold(
         scaffold_id=SCAFFOLD_ID_MINSEPIE_CODON_VARIANT,
-        name="MinSePIE codon variant",
+        name="F+E (BlpI, SL2-var)",
         sequence=SCAFFOLD_MINSEPIE_CODON_VARIANT,
-        description="Custom scaffold for barnacle codon-variant libraries (Koeppel et al. 2023 ST6).",
+        description="Custom BlpI F+E + stem-loop 2 variant (Koeppel et al. 2023 ST6 codon-variant library).",
     ),
     PegRNAScaffold(
         scaffold_id=SCAFFOLD_ID_OPTIPRIME_BLPI_FE,
-        name="OptiPrime BlpI F+E",
+        name="F+E (BlpI)",
         sequence=SCAFFOLD_OPTIPRIME_BLPI_FE,
-        description="BlpI_F+E scaffold used in Hsu et al. 2026 (OptiPrime) Lib-MMR and Lib-CV screens.",
+        description="BlpI-site F+E scaffold (Horlbeck et al. 2016; used in Hsu et al. 2026 Lib-MMR/Lib-CV).",
     ),
 )
 

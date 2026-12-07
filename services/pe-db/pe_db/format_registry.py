@@ -5,10 +5,7 @@ from typing import Callable, Optional
 
 import pandas as pd
 
-from .formats.deepprime import standardized_to_deepprime_dataframe
-from .formats.oped import standardized_to_oped_dataframe
-from .formats.optiprime import standardized_to_optiprime_dataframe
-from .formats.pridict import standardized_to_pridict_dataframe
+from pe_common.plugins import vendor_plugins_root
 
 ProgressCallback = Callable[[str], None]
 FormatConverter = Callable[..., pd.DataFrame]
@@ -71,14 +68,15 @@ def convert_standardized(
     dataset: Optional[str] = None,
     cell_line: Optional[str] = None,
     pe_system: Optional[str] = None,
+    assay_context: Optional[dict[str, object]] = None,
 ) -> pd.DataFrame:
     """Convert a standardized dataframe to a registered model format."""
     key = validate_output_format(target_format)
     if key == "std":
         return df.copy()
     converter = get_format_converter(key)
-    # OptiPrime (and future context-aware formats) take study/assay kwargs;
-    # other converters ignore unexpected keywords via **kwargs or signature.
+    # Context-aware formats (e.g. OptiPrime) accept study/assay kwargs and
+    # PE-Hub canonical ``assay_context``; other converters ignore them.
     try:
         return converter(
             df,
@@ -87,6 +85,7 @@ def convert_standardized(
             dataset=dataset,
             cell_line=cell_line,
             pe_system=pe_system,
+            assay_context=assay_context,
         )
     except TypeError as exc:
         if "unexpected keyword" not in str(exc):
@@ -94,12 +93,10 @@ def convert_standardized(
         return converter(df, progress_callback=progress_callback)
 
 
-def _register_builtin_formats() -> None:
-    register_format("deepprime", standardized_to_deepprime_dataframe)
-    register_format("pridict", standardized_to_pridict_dataframe)
-    register_format("pridict2", standardized_to_pridict_dataframe)
-    register_format("oped", standardized_to_oped_dataframe)
-    register_format("optiprime", standardized_to_optiprime_dataframe)
+def _register_vendor_plugin_formats() -> None:
+    from .plugin_loader import load_active_plugins
+
+    load_active_plugins(vendor_plugins_root())
 
 
-_register_builtin_formats()
+_register_vendor_plugin_formats()

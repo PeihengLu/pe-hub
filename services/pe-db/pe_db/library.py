@@ -143,6 +143,7 @@ def convert_standardized_records(
     records: list[dict[str, Any]],
     *,
     format_: str,
+    assay_context: Optional[dict[str, Any]] = None,
     progress_callback: Optional[ProgressCallback] = None,
 ) -> dict[str, Any]:
     """Convert ad-hoc standardized PE-core rows into a model format.
@@ -170,10 +171,16 @@ def convert_standardized_records(
         raise PeDbLibraryError(
             "Input records are not in the standardized PE-core schema"
         )
+    ctx = dict(assay_context) if assay_context else None
     converted = convert_standardized(
         df,
         target,
         progress_callback=progress_callback,
+        study=ctx.get("study") if ctx else None,
+        dataset=ctx.get("dataset") if ctx else None,
+        cell_line=ctx.get("cell_line") if ctx else None,
+        pe_system=ctx.get("pe_system") if ctx else None,
+        assay_context=ctx,
     )
     return {
         "format": target,

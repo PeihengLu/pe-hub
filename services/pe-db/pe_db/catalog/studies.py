@@ -516,3 +516,170 @@ def resolve_harvest_time_hours(
     if study_hours and len(set(study_hours)) == 1:
         return study_hours[0]
     return None
+
+
+def resolve_assay_context(
+    study_key: Optional[str],
+    dataset_name: Optional[str] = None,
+    cell_line: Optional[str] = None,
+    pe_system: Optional[str] = None,
+    *,
+    scaffold_id: Optional[int] = None,
+    scaffold_name: Optional[str] = None,
+) -> dict[str, object]:
+    """Return PE-Hub canonical assay metadata for a catalog datasheet/study.
+
+    Uses PE-Hub's own vocabulary (``scaffold_name`` from ``scaffolds.py``,
+    ``cas9_variant``, ``pam_variant``, ``peg_motif``, ``harvest_time_hours``)
+    so model-specific format converters can translate at their own boundary.
+    """
+    from .scaffolds import (
+        SCAFFOLD_ID_CONVENTIONAL,
+        SCAFFOLD_ID_MINSEPIE_18NT,
+        SCAFFOLD_ID_MINSEPIE_CODON_VARIANT,
+        SCAFFOLD_ID_OPTIPRIME_BLPI_FE,
+        get_scaffold,
+    )
+
+    study = str(study_key or "").strip().lower()
+    dataset = _canonical_dataset_name(dataset_name) if dataset_name else ""
+    cell = str(cell_line or "").strip().lower().replace("-", "_")
+    pe_key = str(pe_system or "").strip().lower().replace("-", "_")
+
+    resolved_scaffold: Optional[str] = scaffold_name
+    if resolved_scaffold is None and scaffold_id is not None:
+        resolved_scaffold = get_scaffold(scaffold_id).name
+
+    harvest_hours = resolve_harvest_time_hours(study_key, dataset_name, cell_line, pe_system)
+
+    if not study:
+        return {
+            "study": None,
+            "dataset": None,
+            "cell_line": cell or "hela",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_MINSEPIE_18NT).name,
+            "cas9_variant": "pemax_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "tevopreq1",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else 120.0,
+        }
+
+    if study == "optiprime":
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_OPTIPRIME_BLPI_FE).name,
+            "cas9_variant": "pemax_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "tevopreq1",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else (
+                72.0 if cell == "hek293t" else 120.0
+            ),
+        }
+
+    if study == "deeppe":
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_CONVENTIONAL).name,
+            "cas9_variant": "pe2_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "none",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else 115.2,
+        }
+
+    if study == "deepprime":
+        is_max = "max" in pe_key
+        is_epeg = "epeg" in pe_key or "epegrna" in pe_key
+        is_nrch = "nrch" in pe_key
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_CONVENTIONAL).name,
+            "cas9_variant": "pemax_cas9" if is_max else "pe2_cas9",
+            "pam_variant": "sp_nrch" if is_nrch else "sp_ngg",
+            "peg_motif": "tevopreq1" if is_epeg else "none",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else (
+                192.0 if "clinvar" in dataset else 168.0
+            ),
+        }
+
+    if study in {"pridict1", "pridict2"}:
+        is_max = "max" in pe_key
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_CONVENTIONAL).name,
+            "cas9_variant": "pemax_cas9" if is_max else "pe2_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "tevopreq1",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else 168.0,
+        }
+
+    if study == "anzalone":
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_CONVENTIONAL).name,
+            "cas9_variant": "pe2_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "none",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else 72.0,
+        }
+
+    if study == "fei":
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_CONVENTIONAL).name,
+            "cas9_variant": "pe2_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "none",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else 120.0,
+        }
+
+    if study == "minsepie":
+        is_epeg = "epeg" in pe_key or "epegrna" in pe_key
+        if resolved_scaffold is None:
+            if "codon" in dataset:
+                resolved_scaffold = get_scaffold(SCAFFOLD_ID_MINSEPIE_CODON_VARIANT).name
+            elif "18nt" in dataset:
+                resolved_scaffold = get_scaffold(SCAFFOLD_ID_MINSEPIE_18NT).name
+            else:
+                resolved_scaffold = get_scaffold(SCAFFOLD_ID_CONVENTIONAL).name
+        return {
+            "study": study,
+            "dataset": dataset or None,
+            "cell_line": cell or "hek293t",
+            "pe_system": pe_key or "pe2",
+            "scaffold_name": resolved_scaffold,
+            "cas9_variant": "pe2_cas9",
+            "pam_variant": "sp_ngg",
+            "peg_motif": "tevopreq1" if is_epeg else "none",
+            "harvest_time_hours": harvest_hours if harvest_hours is not None else 120.0,
+        }
+
+    return {
+        "study": study,
+        "dataset": dataset or None,
+        "cell_line": cell or "hek293t",
+        "pe_system": pe_key or "pe2",
+        "scaffold_name": resolved_scaffold or get_scaffold(SCAFFOLD_ID_MINSEPIE_18NT).name,
+        "cas9_variant": "pemax_cas9",
+        "pam_variant": "sp_ngg",
+        "peg_motif": "tevopreq1",
+        "harvest_time_hours": harvest_hours if harvest_hours is not None else 120.0,
+    }

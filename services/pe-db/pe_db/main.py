@@ -259,6 +259,14 @@ async def health_check():
 class ConvertRecordsRequest(BaseModel):
     records: list[dict[str, Any]] = Field(default_factory=list)
     format: str = Field(..., min_length=1, description="Target model format or 'std'")
+    assay_context: Optional[dict[str, Any]] = Field(
+        default=None,
+        description=(
+            "Optional PE-Hub canonical assay metadata (cell_line, pe_system, "
+            "scaffold_name, cas9_variant, pam_variant, peg_motif, "
+            "harvest_time_hours, linker)."
+        ),
+    )
 
 
 @app.post("/api/convert")
@@ -269,6 +277,7 @@ async def convert_records(request: ConvertRecordsRequest):
             convert_standardized_records,
             request.records,
             format_=request.format,
+            assay_context=request.assay_context,
         )
     except PeDbLibraryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
