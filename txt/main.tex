@@ -134,9 +134,9 @@ PE-DB registers eight studies (\autoref{app:studies}, \autoref{app:datasets}): A
     \label{fig:data_composition}
 \end{figure}
 
-\autoref{fig:data_composition} summarizes the catalogued measurements: 756,438 pegRNA--target pairs across eight studies. About two-thirds of designs install a 1~bp edit (512,152; panel~A), and substitutions dominate the collection (451,253), followed by insertions (202,663) and deletions (102,522; panel~B). DeepPrime and PRIDICT2 cover all three edit types. PRIDICT2 includes edits of 1--15~bp, compared with 1--3~bp in the main DeepPrime library and up to 6~bp in its fine-tuning subsets. Longer events, including an 18-nt insertion library and insertions of up to 69~bp, come almost entirely from MinsePIE.
+\autoref{fig:data_composition} summarizes the catalogued measurements: 756,438 pegRNA--target pairs across eight studies. About two-thirds of designs install a 1~bp edit (512,178; panel~A), and substitutions dominate the collection (451,279), followed by insertions (202,636) and deletions (102,523; panel~B). DeepPrime and PRIDICT2 cover all three edit types. PRIDICT2 includes edits of 1--15~bp, compared with 1--3~bp in the main DeepPrime library and up to 6~bp in its fine-tuning subsets. Longer events, including an 18-nt insertion library and insertions of up to 69~bp, come almost entirely from MinsePIE.
 
-The remaining panels show how these measurements were collected. Nearly all pairs are on-target (720,518 versus 35,920 off-target mismatch reporters from DeepPrime; panel~C) and were assayed in vitro (736,883 versus 19,555 in vivo mouse-liver measurements from the PRIDICT studies; panel~D). Endogenous chromosomal contexts account for 62,038 pairs, against 694,400 synthetic reporter designs (panel~E). pegRNAs were delivered mainly by plasmid transfection (395,193) or lentivirus (341,690); the in vivo subset used adenovirus (19,555; panel~F). The prime editor itself is almost always transfected as plasmid (723,613); the remainder are adenoviral (19,555) or PiggyBac-integrated PE2 in HAP1 (13,270; panel~G).
+The remaining panels show how these measurements were collected. Nearly all pairs are on-target (720,518 versus 35,920 off-target mismatch reporters from DeepPrime; panel~C) and were assayed in vitro (736,883 versus 19,555 in vivo mouse-liver measurements from the PRIDICT studies; panel~D). Native loci account for 41,281 pairs. Integrated cassettes whose landing site is not in the amplicon account for 713,955, and the mapped TRIP insertions for 1,202 (panel~E). pegRNAs were delivered mainly by lentivirus (736,616); the remainder are AAV/Sleeping Beauty (17,775) or plasmid transfection (2,047; panel~F). The prime editor was delivered by lentivirus (394,348) or plasmid transfection (329,265), with the in vivo subset adenoviral (19,555) and PiggyBac-integrated PE2 in HAP1 (13,270; panel~G).
 
 
 \subsubsection{Data Storage}
@@ -151,7 +151,7 @@ First, each source file is divided into experiment-level tables, termed \textbf{
 
 The shared \textbf{PE-core} format provides an intermediate representation between the source tables and the inputs required by each model. Study-specific exporters and standardizers construct PE-core records from the deposited tables; a separate converter for each supported model then recreates its native inputs from PE-core. This separates source-study reconstruction from model feature engineering, so adding a model does not require a new converter for every study.
 
-The shared PE-core schema for library studies using synthetic reporter cassettes (Kim et al. 2021 deeppe-ht, Schwank et al. 2023 pridict library 1, 2, Mathis et al. 2024 library-diverse etc.) stores:
+The shared PE-core schema for integrated, unmapped cassette screens (Kim et al.\ 2021 deeppe-ht, Schwank et al.\ 2023 PRIDICT library 1 and 2, Mathis et al.\ 2024 library-diverse, and the DeepPrime libraries) stores:
 \begin{itemize}
     \item a protospacer-based group identifier (\nolinkurl{group\_id}) and the wild-type and mutated target-strand sequences (\nolinkurl{wt\_sequence}, \nolinkurl{mut\_sequence}),
     \item mutually exclusive substitution/insertion/deletion flags (\nolinkurl{type\_sub}, \nolinkurl{type\_ins}, \nolinkurl{type\_del}),
@@ -162,7 +162,7 @@ The shared PE-core schema for library studies using synthetic reporter cassettes
     \item optional author fold identifier if the authors explain the data split in any part of the study (\nolinkurl{original\_fold}).
 \end{itemize}
 
-Endogenous sheets add eight nullable \nolinkurl{endo\_*} columns: assembly, chromosome, a 0-based half-open genomic interval (typically the protospacer), strand, what the interval anchors, a provenance string, and an optional locus label. Gene, chromatin, and expression annotations are not stored. When a reference window can be cached, the aligned wild-type and mutant pair is embedded in it, so later crops do not have to invent flanking DNA. The shared endogenous window is 200~bp with the 20-nt protospacer at offset 90. Anzalone rows scored by OPED instead use Liu's 350~bp layout, with the spacer at offset 165. Sheets that cannot be reconstructed remain in the catalog as partial, filter-only tables. The placements themselves are in \autoref{app:reconstruction}.
+Datasheets with a known nick coordinate (\nolinkurl{native\_locus}, and the mapped TRIP insertions, \nolinkurl{integrated\_mapped}) add eight nullable \nolinkurl{endo\_*} columns: assembly, chromosome, a 0-based half-open genomic interval (typically the protospacer), strand, what the interval anchors, a provenance string, and an optional locus label. Gene, chromatin, and expression annotations are not stored. Native-locus sheets embed the aligned wild-type and mutant pair in a cached reference window when one is available, so later crops do not have to invent flanking DNA. That window is 200~bp with the 20-nt protospacer at offset 90. Anzalone rows scored by OPED instead use Liu's 350~bp layout, with the spacer at offset 165. TRIP records the mapped landing site of an integrated reporter; chromatin values in the source table are ENCODE tracks assigned to those coordinates, and the sheet stays filter-only because the pegRNA sequence was not deposited. Integrated cassettes whose amplicon does not contain the genomic flank (\nolinkurl{integrated\_unmapped}) have no landing coordinate. The gene a cassette sequence was copied from is not that coordinate. Sheets that cannot be reconstructed remain in the catalog as partial, filter-only tables. The placements themselves are in \autoref{app:reconstruction}.
 
 \subsubsection{Model-specific Feature Construction}
 
@@ -170,7 +170,7 @@ From PE-core, PE-DB is capable of constructing the input features for each suppo
 
 DeepPrime receives a 74-base wild-type window with the protospacer starting at offset four, a masked 74-base edited representation containing the PBS and RTT, and its engineered sequence features. These include lengths, edit indicators, GC composition, melting temperatures, RNA minimum free energies, and the DeepSpCas9 score. 
 
-OPED receives the full unpadded wild-type target already present on the standardized row (DeepPE reporters remain 47~bp; endogenous Anzalone rows expanded to Liu's 350~bp hg38 window, while all other datasets use as much of the target context as possible), a PBS extracted from the wild-type sequence, and an RT sequence extracted from the mutant sequence. 
+OPED receives the full unpadded wild-type target already present on the standardized row (DeepPE cassettes remain 47~bp; native-locus Anzalone rows expanded to Liu's 350~bp hg38 window, while all other datasets use as much of the target sequence as possible), a PBS extracted from the wild-type sequence, and an RT sequence extracted from the mutant sequence. 
 
 The PRIDICT2 conversion pipeline starts by constructing initial and mutated target sequences, edit positions and lengths, region annotations, with the spacer at offset ten. Followed by thermodynamic features, including seven ViennaRNA minimum-free-energy features for the spacer, scaffold, PBS, RT, and their combinations. 
 
@@ -501,9 +501,9 @@ On the PE3 data produced through a more complex editing procedure, none of the v
 Finally, to isolate architecture, the models were retrained from random initialization under that shared protocol. On the large HEK reporter sheets scored as individual conditions (Library~1, ClinVar, DeepPE, and Library-Diverse HEK), DeepPrime and PRIDICT2 performed more strongly under a shared Optuna budget, and OPED lagged throughout.
 Because each Library-Diverse cell is trained in-sheet, the K562 drop is not a vendor-style MMR transfer mismatch. HEK and K562-MLH1dn remain easy to fit because those MMR-deficient assays have high editing efficiencies, while K562 compresses the label scale (median intended-edit ${\sim}0.8\%$ versus ${\sim}11\%$ on HEK). However, Spearman remained high, so the models still ranked pegRNAs after training on that line but were less well calibrated to its low absolute efficiencies. Training in-sheet on Hsu's eight HEK/HeLa $\times$ PE2/PE4 cells did not raise those libraries to HEK-reporter levels. Lib-MMR remained essentially flat for DeepPrime and PRIDICT2, including HeLa PE2, where vendor DeepPrime had failed on \texttt{NNNN}-padded sequence, while OPED instead shows a PE4 lift on that library. Lib-CV showed a PE4 lift for all three models. Results on MinsePIE were more sensitive to the random seed, consistent with the small number of endogenous loci and the variation introduced by a 15\% group holdout. OptiPrime is omitted from this comparison because PE Ensemble does not yet provide a from-scratch search space for it. Under the same budget, OPED lagged throughout, while DeepPrime and PRIDICT2 remained competitive.
 
-The scope of these conclusions is constrained by the available data. Approximately 92\% of catalog entries are synthetic reporter designs, and 97\% were assayed in vitro. Anzalone, Fei, and MinsePIE provide the principal endogenous evaluations, but all three cover relatively few loci. In addition, Hsu’s protospacer cross-validation folds are absent from the deposited tables, preventing an equivalent in-domain evaluation. These cells are therefore left blank in the heatmap, since diagnostic results with potential train–test overlap should not be used to rank models. Differences in outcome definitions impose further limits on comparison: Koeppel, for example, reports successful insertions relative to total insertions, without a recoverable background rate.
+The scope of these conclusions is constrained by the available data. Approximately 94\% of catalog entries are integrated cassettes whose landing site was not sequenced, and 97\% were assayed in vitro. Anzalone, Fei, and MinsePIE provide the principal native-locus evaluations, but all three cover relatively few loci. In addition, Hsu’s protospacer cross-validation folds are absent from the deposited tables, preventing an equivalent in-domain evaluation. These cells are therefore left blank in the heatmap, since diagnostic results with potential train–test overlap should not be used to rank models. Differences in outcome definitions impose further limits on comparison: Koeppel, for example, reports successful insertions relative to total insertions, without a recoverable background rate.
 
-Despite the disproportionately large volume of synthetic reporter designs, the transfer results still offer practical guidance: model selection should account for MMR status, PE2 performance should not be assumed to extend to PE3, and long insertions should be treated separately. For developers of new predictors, PE Hub provides a common route into this evaluation framework through a model wrapper and a PE-core converter, reducing the need to reconstruct datasets and maintain separate evaluation scripts. 
+Despite the disproportionately large volume of unmapped cassette designs, the transfer results still offer practical guidance: model selection should account for MMR status, PE2 performance should not be assumed to extend to PE3, and long insertions should be treated separately. For developers of new predictors, PE Hub provides a common route into this evaluation framework through a model wrapper and a PE-core converter, reducing the need to reconstruct datasets and maintain separate evaluation scripts. 
 Priorities for further development include supporting OptiPrime training if its base weights become available, and demonstrating external model integration through a public plugin case study. 
 
 \printbibliography
@@ -563,9 +563,9 @@ The following eight studies are registered in PE DB (\nolinkurl{services/pe-db/p
 \section{PE Database catalog: datasets}
 \label{app:datasets}
 
-Each dataset belongs to one study and may contain several datasheets, one for each cell-line and PE-system combination. \autoref{tab:app-datasets-summary} lists the 25 registered datasets. The table uses shortened delivery names: P denotes plasmid transfection, L lentiviral delivery, A adenoviral delivery, and B PiggyBac integration. The two letters give pegRNA and PE delivery, respectively.
+Each dataset belongs to one study and may contain several datasheets, one for each cell-line and PE-system combination. \autoref{tab:app-datasets-summary} lists the 25 registered datasets. The table uses shortened delivery names: P denotes plasmid transfection, L lentiviral delivery, A adenoviral delivery, B PiggyBac integration, and S AAV/Sleeping Beauty integration. The two letters give pegRNA and PE delivery, respectively.
 
-All entries are on-target experiments except \nolinkurl{deepprime-off} and \nolinkurl{deepprime-off-subpool}. Only \nolinkurl{library2-invivo} and \nolinkurl{library-diverse-invivo} are classified as in vivo. Target context is reproduced from the catalog: R denotes a non-endogenous reporter target and E an endogenous context. These annotations describe the experiment and do not guarantee that native genomic coordinates or a complete reference window can be recovered.
+All entries are on-target experiments except \nolinkurl{deepprime-off} and \nolinkurl{deepprime-off-subpool}. Only \nolinkurl{library2-invivo} and \nolinkurl{library-diverse-invivo} are classified as in vivo. Target context is reproduced from the catalog: N denotes a native locus (the cell's own site, coordinate known), U an integrated cassette whose landing site is not in the amplicon, and M an integrated cassette whose landing site was mapped. Coordinate columns are stored for N and M. U has no landing coordinate.
 
 Support refers to conversion into PE-core. Full denotes a dataset registered as standardizable; partial denotes filter-only support without the sequences needed for model export. Actual conversion also depends on the selected datasheet, as illustrated by the mixed support within \nolinkurl{deepprime-off}. The notes below explain these exceptions and summarize each dataset without repeating every catalog field.
 
@@ -587,31 +587,31 @@ Support refers to conversion into PE-core. Full denotes a dataset registered as 
     \hline
     \endfoot
     \endlastfoot
-    \nolinkurl{anzalone-endo} & anzalone & P/P & E & Full \\
-    \nolinkurl{fei-pe2-endo} & fei & P/P & E & Full \\
-    \nolinkurl{deeppe-ht} & deeppe & L/P & R & Full \\
-    \nolinkurl{deeppe-type} & deeppe & L/P & R & Full \\
-    \nolinkurl{deeppe-position} & deeppe & L/P & R & Full \\
-    \nolinkurl{deeppe-endo} & deeppe & P/P & E & Full \\
-    \nolinkurl{library-insert-set12} & MinsePIE & L/P & E & Full \\
-    \nolinkurl{library-insert-18nt} & MinsePIE & L/P & E & Full \\
-    \nolinkurl{library-insert-codon-variant} & MinsePIE & L/P & E & Full \\
-    \nolinkurl{library-insert-codon-hek3} & MinsePIE & L/P & E & Full \\
-    \nolinkurl{library-insert-piggybac} & MinsePIE & L/B & E & Full \\
-    \nolinkurl{deepprime-clinvar} & deepprime & P/P & R & Full \\
-    \nolinkurl{deepprime-small} & deepprime & P/P & R & Full \\
-    \nolinkurl{deepprime-off} & deepprime & P/P & R & Sheet-dependent \\
-    \nolinkurl{deepprime-off-subpool} & deepprime & P/P & R & Partial \\
-    \nolinkurl{library1} & pridict1 & L/P & R & Full \\
-    \nolinkurl{library2} & pridict1 & L/P & R & Full \\
-    \nolinkurl{library2-invivo} & pridict1 & A/A & E & Full \\
-    \nolinkurl{endogenous} & pridict1 & P/P & E & Partial \\
-    \nolinkurl{library-diverse} & pridict2 & L/P & R & Full \\
-    \nolinkurl{library-diverse-invivo} & pridict2 & A/A & E & Full \\
-    \nolinkurl{trip-analysis} & pridict2 & L/P & E & Partial \\
-    \nolinkurl{lib-mmr} & optiprime & L/P & R & Full \\
-    \nolinkurl{lib-mmr-controls} & optiprime & L/P & R & Full \\
-    \nolinkurl{lib-cv} & optiprime & L/P & R & Full \\
+    \nolinkurl{anzalone-endo} & anzalone & P/P & N & Full \\
+    \nolinkurl{fei-pe2-endo} & fei & P/P & N & Full \\
+    \nolinkurl{deeppe-ht} & deeppe & L/P & U & Full \\
+    \nolinkurl{deeppe-type} & deeppe & L/P & U & Full \\
+    \nolinkurl{deeppe-position} & deeppe & L/P & U & Full \\
+    \nolinkurl{deeppe-endo} & deeppe & P/P & N & Full \\
+    \nolinkurl{library-insert-set12} & MinsePIE & L/P & N & Full \\
+    \nolinkurl{library-insert-18nt} & MinsePIE & L/P & N & Full \\
+    \nolinkurl{library-insert-codon-variant} & MinsePIE & L/P & N & Full \\
+    \nolinkurl{library-insert-codon-hek3} & MinsePIE & L/P & N & Full \\
+    \nolinkurl{library-insert-piggybac} & MinsePIE & L/B & N & Full \\
+    \nolinkurl{deepprime-clinvar} & deepprime & L/L & U & Full \\
+    \nolinkurl{deepprime-small} & deepprime & L/L & U & Full \\
+    \nolinkurl{deepprime-off} & deepprime & L/L & U & Sheet-dependent \\
+    \nolinkurl{deepprime-off-subpool} & deepprime & L/L & U & Partial \\
+    \nolinkurl{library1} & pridict1 & L/P & U & Full \\
+    \nolinkurl{library2} & pridict1 & L/P & U & Full \\
+    \nolinkurl{library2-invivo} & pridict1 & L/A & U & Full \\
+    \nolinkurl{endogenous} & pridict1 & P/P & N & Partial \\
+    \nolinkurl{library-diverse} & pridict2 & L/P & U & Full \\
+    \nolinkurl{library-diverse-invivo} & pridict2 & S/A & U & Full \\
+    \nolinkurl{trip-analysis} & pridict2 & P/P & M & Partial \\
+    \nolinkurl{lib-mmr} & optiprime & L/P & U & Full \\
+    \nolinkurl{lib-mmr-controls} & optiprime & L/P & U & Full \\
+    \nolinkurl{lib-cv} & optiprime & L/P & U & Full \\
 \end{longtable}
 \endgroup
 
@@ -663,13 +663,13 @@ Set 1 pooled insertion screen in HAP1 and HAP1 $\Delta$MLH1 with dox-inducible P
 Yu et al.\ report 338{,}996 pegRNA--target pairs, including 3{,}979 epegRNAs, across eight PE systems and seven cell types. Fine-tuning subsets cover PE2, PE2max, PE4max, and the NRCH-PE2, NRCH-PE2max, and NRCH-PE4max variants in HEK293T, A549, DLD1, HeLa, MDA-MB-231, HCT116, and NIH3T3.
 
 \paragraph{\nolinkurl{deepprime-clinvar}.}
-ClinVar-variant pegRNA library (${\sim}$259k pairs); efficiencies measured on synthetic 74~bp target contexts (plasmid assay), not native genomic loci.
+ClinVar-variant pegRNA library (${\sim}$259k pairs). Lentiviral cassette at unmapped genomic sites; editing is read from the cassette amplicon.
 
 \paragraph{\nolinkurl{deepprime-small}.}
-Multi cell line / PE-system fine-tuning subsets (DeepPrime-FT); synthetic target contexts.
+Multi cell line / PE-system fine-tuning subsets (DeepPrime-FT). Same lentiviral pegRNA--target cassette as the ClinVar library; landing sites unmapped.
 
 \paragraph{\nolinkurl{deepprime-off}.}
-Synthetic mismatch reporters used for DeepPrime-Off. The HEK293T--PE2 sheet has reconstructed sequences and is registered for full standardization. The PE4max-LM mismatch-only sheet is not yet sequence-complete, so support must be checked at the datasheet level.
+Off-target mismatch library (DeepPrime-Off); lentiviral mismatch cassettes, landing sites unmapped. The HEK293T--PE2 sheet has reconstructed sequences and is registered for full standardization. The PE4max-LM mismatch-only sheet is not yet sequence-complete, so support must be checked at the datasheet level.
 
 \paragraph{\nolinkurl{deepprime-off-subpool}.}
 Off-target sub-pools retained for filtering and inspection. Their partial tables lack the sequence information required for model-format export.
@@ -677,13 +677,13 @@ Off-target sub-pools retained for filtering and inspection. Their partial tables
 \subsection{PRIDICT1 (\texorpdfstring{\nolinkurl{pridict1}}{pridict1})}
 
 \paragraph{\nolinkurl{library1}.}
-PRIDICT1 self-targeting lentiviral HTS (${\sim}$92k pegRNAs): each construct pairs pegRNA with a synthetic target cassette (not the endogenous pathogenic locus).
+PRIDICT1 self-targeting lentiviral HTS (${\sim}$92k pegRNAs): each construct pairs a pegRNA with its target cassette. The cassette is integrated; the amplicon does not record where.
 
 \paragraph{\nolinkurl{library2}.}
 PRIDICT1 disease-block subscreen (${\sim}$1.9k pegRNAs): pathogenic-variant pegRNAs in lentiviral self-targeting reporters across HEK293T, U2OS, and K562 (PE2 / PEmax, with and without co-transfected MLH1dn).
 
 \paragraph{\nolinkurl{library2-invivo}.}
-Disease-block subscreen pegRNAs validated in GFP+ sorted mouse liver (adenoviral pegRNA and PE2 delivery; endogenous liver loci).
+Library 2 cassettes injected as lentivirus into neonatal mouse liver with adenoviral PE2. GFP+ hepatocytes were sequenced from the cassette; landing sites were not mapped.
 
 \paragraph{\nolinkurl{endogenous}.}
 Arrayed validation at 15 genomic loci in HEK293T and K562, with three library~1 pegRNAs per locus (the endogenous-target pegRNA, plus the highest- and lowest-PRIDICT-scoring candidates). In the authors' CRISPResso batch amplicons, 44 pegRNAs install a 1~bp substitution and locus~3 uses a 10~bp deletion; the set contains no insertions. The deposited table has efficiencies and chromatin marks but no pegRNA-linked wild-type/mutant geometry, so the sheet is filter-only.
@@ -694,10 +694,10 @@ Arrayed validation at 15 genomic loci in HEK293T and K562, with three library~1 
 PRIDICT2 diverse edit-type library (HEK293T, K562, and K562 with co-transfected MLH1dn); same self-targeting lentiviral reporter format as PRIDICT1.
 
 \paragraph{\nolinkurl{library-diverse-invivo}.}
-Mouse-liver measurements from the supplementary AdV column. The catalog classifies this dataset as endogenous and in vivo, but the standardized rows retain author-provided library contexts rather than newly reconstructed native genomic windows.
+Library-Diverse cassettes delivered to mouse liver by integrating AAV/Sleeping Beauty, with adenoviral PE. Editing was read from the cassette; landing sites were not mapped.
 
 \paragraph{\nolinkurl{trip-analysis}.}
-Editing at 1{,}202 reporter integration sites in K562, each with the same pegRNA (\nolinkurl{TRIP\_pegRNA\_GtoC}, a 1~bp G$\to$C substitution). Integration coordinates describe the chromosomal context of that reporter. The deposited table does not include the pegRNA sequence, so model-format export is disabled and the records remain filter-only.
+Editing at 1{,}202 mapped piggyBac reporter insertions in K562, each with the same transfected pegRNA (\nolinkurl{TRIP\_pegRNA\_GtoC}, a 1~bp G$\to$C substitution). The coordinates are the landing sites of that reporter, not a native gene. Chromatin values are ENCODE tracks assigned to those coordinates. The deposited table does not include the pegRNA sequence, so model-format export is disabled and the records remain filter-only.
 
 \subsection{OptiPrime (\texorpdfstring{\nolinkurl{optiprime}}{optiprime})}
 
@@ -722,9 +722,7 @@ Standardization expands each Easy-Prime design onto a sense-oriented hg38 window
 Fig.~2b PE2 designs are joined from Supplementary Data~1 (spacer, PAM, 3$'$ extension) and Source Data efficiencies. PBS and RTT lengths are inferred by maximizing identity of the reverse-complemented PBS to the target strand immediately 5$'$ of the SpCas9 nick. Standardization expands each design onto a 200~bp sense-oriented hg38 window (spacer at offset~90) cached by exact genomic-spacer match. The PE-core wild-type window keeps genomic DNA so ST and mpegRNA rows that share a locus share a \nolinkurl{group\_id}; the deposited RNA spacer (including intentional mismatches) is retained on the DeepPrime-wide export Guide column. The UBE3A-3 +8 extension in Supplementary Data~1 is reconstructed from the nick geometry because the deposited string is corrupted.
 
 \paragraph{PRIDICT1 \nolinkurl{library2-invivo}.}
-Coordinates and reference windows are keyed by variant \nolinkurl{Name}. The sheet has 179 unique names, of which 167 are placed on hg38 or mm39. Human ClinVar HGVS names are placed with Ensembl VEP. Every other human name requires a unique exact match of its deposited protospacer on local hg38, and each mouse ortholog requires the same match on local mm39. Twelve names stay unplaced. Eight are ribosomal-protein edits (\nolinkurl{RPL}/\nolinkurl{RPS}) whose 20-nt protospacer is not a unique hg38 hit: the column adds a non-genomic 5$'$ G in front of the 19~nt cassette spacer, and several of these sequences occur at more than one locus. Four are mouse orthologs with no unique hit in the local mm39 FASTAs, which contain only chr10 and chrX. One further mouse name matches chr10 and is counted among the 167.
-
-A 200~bp window is cached for a placed name only when the 19~nt cassette spacer exact-matches the reference interval. This succeeds for 77 of the 167 names. The other placed names keep coordinates and no window, usually because a ClinVar spacer carries the pathogenic allele and is therefore not the reference sequence. The loci table stores one window per name, while 110 names are measured with two or three different spacers. At standardization a row is embedded in the cached window only when its own spacer matches that window to within two bases. Every other row keeps the author 99~bp cassette.
+The variant \nolinkurl{Name} and gene columns identify the sequence the oligo was copied from. They are not the chromosomal address of the nick. The library is an integrated cassette, GFP+ hepatocytes were sequenced from inside that cassette, and the landing site is not in the amplicon. Standardization therefore keeps the author cassette sequences and does not attach genomic coordinates or expand a 200~bp reference window. A loci file from the retrieval script can still record that sequence origin; it is not applied to standardized rows.
 
 \paragraph{MinsePIE.}
 Supplementary tables identify each target by a short name (HEK3, EMX1, FANCF, CLYBL, and others) together with the spacer, PBS, and homology-arm sequences from Supplementary Table~6. They do not provide genomic coordinates or an extended wild-type window. During export, each MOESM5 experiment string is mapped to the corresponding Supplementary Table~6 row, so spacer, PBS, homology arms, and the annotated insertion position (\texttt{+N}) are attached to every measured insert. Where the homology arm encodes a non-\texttt{+1} insertion, an \texttt{-Ins-} marker splits the RTT-oriented arm into left and right segments. On the target strand these become the reverse complements of the right segment, immediately 3$'$ of the SpCas9 nick between protospacer positions 17 and 18, and of the left segment, further 3$'$ of the insertion.
@@ -732,7 +730,7 @@ Supplementary tables identify each target by a short name (HEK3, EMX1, FANCF, CL
 Genomic anchors were obtained by exact and reverse-complement mapping of those spacers onto GRCh38. Author site names were not used when the cited coordinate did not contain the MinsePIE spacer. The HEK3 site used in the study maps to \textit{LINC01509} on chromosome~9, not to the chromosome~11 locus often associated with HEK293 screens. For the 18-nt library, the Methods place HEK3-S2--S6 within about 1~kb of that HEK3 anchor. Sites that differed from the reference by one base (HEK3-S3, S5, and S6, and some codon-variant pegRNAs) were placed from homology-arm context, and the flank was patched so that the spacer sits at a fixed 90~bp offset in a 200~bp window. \nolinkurl{MinsePIE\_genomic\_loci.json} stores chromosome, 1-based spacer start, assembly strand, and the reference window for each of the 17 Supplementary Table~6 targets. Standardization inserts the measured sequence at the nick-derived edit position, writes length-matched wild-type (N-padded at the insertion) and mutant sequences on that window, and records the hg38 protospacer interval.
 
 \paragraph{Sheets left unplaced.}
-PRIDICT2 \nolinkurl{library-diverse-invivo} reports endogenous mouse-liver efficiencies but is stored in the plain library schema, without genomic coordinates. The deposited 99~bp contexts are already long enough for the supported converters, and the sheet has no locus anchors for approximately 10{,}700 unique spacers across approximately 18{,}000 measurements. PRIDICT1 \nolinkurl{endogenous} and PRIDICT2 \nolinkurl{trip-analysis} remain filter-only, as noted in \autoref{app:datasets}.
+PRIDICT2 \nolinkurl{library-diverse-invivo} is an integrated AAV/Sleeping Beauty cassette with adenoviral PE, stored in the plain library schema without genomic coordinates. The deposited 99~bp contexts are already long enough for the supported converters, and the sheet has no locus anchors for approximately 10{,}700 unique spacers across approximately 18{,}000 measurements. PRIDICT1 \nolinkurl{endogenous} and PRIDICT2 \nolinkurl{trip-analysis} remain filter-only, as noted in \autoref{app:datasets}.
 
 \section{Data access and model input reference}
 \label{app:api}
