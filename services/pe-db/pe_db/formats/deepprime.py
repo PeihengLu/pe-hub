@@ -18,6 +18,7 @@ from .common import (
     _edit_length_series,
     _label_series,
     _report_progress_milestone,
+    _resolve_spcas9_series,
     _safe_float_series,
     _safe_int_series,
 )
@@ -92,7 +93,7 @@ def standardized_to_deepprime_dataframe(
     type_sub_series = _col_as_series(df, "type_sub", False).astype(bool).to_numpy()
     type_ins_series = _col_as_series(df, "type_ins", False).astype(bool).to_numpy()
     type_del_series = _col_as_series(df, "type_del", False).astype(bool).to_numpy()
-    spcas9_series = _safe_float_series(_col_as_series(df, spcas9_column, 0.0), default=0.0).to_numpy()
+    spcas9_series = _resolve_spcas9_series(df, spcas9_column).to_numpy()
     efficiency_series = (
         _label_series(_col_as_series(df, "editing_efficiency", 0.0)).to_numpy()
         if "editing_efficiency" in df.columns
