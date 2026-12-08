@@ -216,7 +216,7 @@ async def get_statistics(
         None, description="Filter by experimental method (in_vitro, in_vivo)."
     ),
     target_context: Optional[str] = Query(
-        None, description="Filter by target context (endogenous, non_endogenous)."
+        None, description="Filter by target context (native_locus, integrated_unmapped, integrated_mapped)."
     ),
     scaffold_name: Optional[str] = Query(None, description="Filter by pegRNA scaffold name."),
     design_ruleset: Optional[str] = Query(

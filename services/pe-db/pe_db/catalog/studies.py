@@ -72,14 +72,14 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         study_key="deepprime",
         name="deepprime-clinvar",
         description=(
-            "ClinVar-variant pegRNA library (~259k pairs); efficiencies measured on "
-            "synthetic 74 bp target contexts (plasmid assay), not native genomic loci."
+            "ClinVar-variant pegRNA–target library (~259k pairs). Lentiviral cassette "
+            "at unmapped genomic sites; editing is read from the cassette amplicon."
         ),
-        pegRNA_delivery_method="plasmid_transfection",
-        pe_delivery_method="plasmid_transfection",
+        pegRNA_delivery_method="lentiviral",
+        pe_delivery_method="lentiviral",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=192.0,  # Yu et al. 2023 Cell: 8 d post-transduction
         standardizable=True,
     ),
@@ -87,14 +87,14 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         study_key="deepprime",
         name="deepprime-small",
         description=(
-            "Multi cell line / PE-system fine-tuning subsets (DeepPrime-FT); "
-            "synthetic target contexts."
+            "Multi cell line / PE-system fine-tuning subsets (DeepPrime-FT). "
+            "Same lentiviral pegRNA–target cassette as the ClinVar library; landing sites unmapped."
         ),
-        pegRNA_delivery_method="plasmid_transfection",
-        pe_delivery_method="plasmid_transfection",
+        pegRNA_delivery_method="lentiviral",
+        pe_delivery_method="lentiviral",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=168.0,  # Yu et al. 2023 Cell: 7 d post-transduction
         standardizable=True,
     ),
@@ -102,27 +102,29 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         study_key="deepprime",
         name="deepprime-off",
         description=(
-            "Off-target mismatch library (DeepPrime-Off); synthetic mismatch reporters. "
+            "Off-target mismatch library (DeepPrime-Off); lentiviral mismatch cassettes, landing sites unmapped. "
             "HEK293T PE2 sheet is fully sequence-standardized; PE4max-LM mismatch-only "
             "sheet is not yet sequence-complete."
         ),
-        pegRNA_delivery_method="plasmid_transfection",
-        pe_delivery_method="plasmid_transfection",
+        pegRNA_delivery_method="lentiviral",
+        pe_delivery_method="lentiviral",
         edit_scope="off_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=240.0,  # Yu et al. 2023 Cell: 10 d post-transduction
         standardizable=True,
     ),
     DatasetRecord(
         study_key="deepprime",
         name="deepprime-off-subpool",
-        description="Off-target library sub-pools; synthetic mismatch reporters.",
-        pegRNA_delivery_method="plasmid_transfection",
-        pe_delivery_method="plasmid_transfection",
+        description=(
+            "Off-target library sub-pools; lentiviral mismatch cassettes, landing sites unmapped."
+        ),
+        pegRNA_delivery_method="lentiviral",
+        pe_delivery_method="lentiviral",
         edit_scope="off_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=240.0,  # Yu et al. 2023 Cell: 10 d post-transduction
         standardizable=False,
         partial=True,
@@ -132,13 +134,13 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         name="library1",
         description=(
             "PRIDICT1 self-targeting lentiviral HTS (~92k pegRNAs): each construct "
-            "pairs pegRNA with a synthetic target cassette (not the endogenous pathogenic locus)."
+            "pairs a pegRNA with its target cassette. The cassette is integrated; the amplicon does not record where."
         ),
         pegRNA_delivery_method="lentiviral",
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=168.0,  # Mathis et al. 2023: 7 d post-transfection
         standardizable=True,
     ),
@@ -154,7 +156,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=168.0,  # Mathis et al. 2023: 7 d post-transfection
         standardizable=True,
     ),
@@ -162,14 +164,14 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         study_key="pridict1",
         name="library2-invivo",
         description=(
-            "Disease-block subscreen pegRNAs validated in GFP+ sorted mouse liver "
-            "(adenoviral pegRNA and PE2 delivery; endogenous liver loci)."
+            "Library 2 cassettes injected as lentivirus into neonatal mouse liver with "
+            "adenoviral PE2. GFP+ hepatocytes were sequenced from the cassette; landing sites were not mapped."
         ),
-        pegRNA_delivery_method="adenovirus",
+        pegRNA_delivery_method="lentiviral",
         pe_delivery_method="adenovirus",
         edit_scope="on_target",
         experimental_method="in_vivo",
-        target_context="endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=1176.0,  # Mathis et al. 2023: 7 weeks (49 d) post-injection
         standardizable=True,
     ),
@@ -184,7 +186,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=168.0,  # Mathis et al. 2023: 7 d post-transfection
         standardizable=False,
         partial=True,
@@ -200,7 +202,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=168.0,  # Mathis et al. 2024: 7 d post-transfection
         standardizable=True,
     ),
@@ -208,14 +210,14 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         study_key="pridict2",
         name="library-diverse-invivo",
         description=(
-            "Diverse-library pegRNAs validated at endogenous mouse liver loci "
-            "(PRIDICT2 supplementary AdV column; distinct from in vitro reporter HTS)."
+            "Library-Diverse cassettes delivered to mouse liver by integrating AAV/Sleeping Beauty, "
+            "with adenoviral PE. Editing was read from the cassette; landing sites were not mapped."
         ),
-        pegRNA_delivery_method="adenovirus",
+        pegRNA_delivery_method="aav_sleeping_beauty",
         pe_delivery_method="adenovirus",
         edit_scope="on_target",
         experimental_method="in_vivo",
-        target_context="endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=1008.0,  # Mathis et al. 2024: 6 weeks (42 d) post-injection
         standardizable=True,
     ),
@@ -223,14 +225,15 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         study_key="pridict2",
         name="trip-analysis",
         description=(
-            "TRIP library editing survey at endogenous genomic integrations in K562 "
-            "(supplementary table 12; Fig. 3 / Ext. Fig. 4–5; PE2)."
+            "TRIP survey in K562: one pegRNA edits the same piggyBac reporter at mapped "
+            "insertions (supplementary table 12; Fig. 3 / Ext. Fig. 4–5; PE2). "
+            "Chromatin values are ENCODE tracks assigned to those coordinates."
         ),
-        pegRNA_delivery_method="lentiviral",
+        pegRNA_delivery_method="plasmid_transfection",
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="integrated_mapped",
         harvest_time_hours=168.0,  # Mathis et al. 2024: 7 d post-electroporation
         standardizable=False,
         partial=True,
@@ -247,7 +250,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
@@ -262,7 +265,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
@@ -277,7 +280,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
@@ -292,7 +295,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=120.0,  # Koeppel et al. 2023: 5 d post-transfection
         standardizable=True,
     ),
@@ -304,7 +307,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=115.2,  # Kim et al. 2021: 4.8 d post-transfection
         standardizable=True,
     ),
@@ -319,7 +322,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=115.2,  # Kim et al. 2021: 4.8 d post-transfection
         standardizable=True,
     ),
@@ -334,7 +337,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=115.2,  # Kim et al. 2021: 4.8 d post-transfection
         standardizable=True,
     ),
@@ -349,7 +352,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=108.0,  # Kim et al. 2021: 4.5 d (Endo-BR1/BR2)
         standardizable=True,
     ),
@@ -367,7 +370,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=72.0,  # Hsu et al. 2026: 3 d HEK293T (5 d HeLa override)
         standardizable=True,
     ),
@@ -384,7 +387,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=72.0,  # Hsu et al. 2026: 3 d HEK293T (5 d HeLa override)
         standardizable=True,
     ),
@@ -401,7 +404,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="non_endogenous",
+        target_context="integrated_unmapped",
         harvest_time_hours=72.0,  # Hsu et al. 2026: 3 d HEK293T (5 d HeLa override)
         standardizable=True,
     ),
@@ -416,7 +419,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="piggybac",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=168.0,  # Koeppel et al. 2023: 7 d post dox induction
         standardizable=True,
     ),
@@ -433,7 +436,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=72.0,  # Anzalone et al. 2019 Nature: 3 d post-transfection
         standardizable=True,
     ),
@@ -450,7 +453,7 @@ DATASET_REGISTRY: tuple[DatasetRecord, ...] = (
         pe_delivery_method="plasmid_transfection",
         edit_scope="on_target",
         experimental_method="in_vitro",
-        target_context="endogenous",
+        target_context="native_locus",
         harvest_time_hours=120.0,  # Fei et al. 2025: 24 h + 4 d puromycin = 5 d
         standardizable=True,
     ),

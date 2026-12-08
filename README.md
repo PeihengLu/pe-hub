@@ -457,7 +457,7 @@ Register the study and dataset(s) in [`services/pe-db/pe_db/catalog/studies.py`]
 - `pegRNA_delivery_method` / `pe_delivery_method` — how each component was delivered
 - `edit_scope` — `on_target` or `off_target`
 - `experimental_method` — `in_vitro` or `in_vivo`
-- `target_context` — `endogenous` (native chromosomal locus) or `non_endogenous` (synthetic reporter / cassette)
+- `target_context` — `native_locus` (the cell's own site, coordinate known), `integrated_unmapped` (a cassette integrated into a chromosome whose landing site was not sequenced), or `integrated_mapped` (the same kind of cassette with the landing site recovered, as in TRIP)
 - `standardizable` — `True` when rows can be fully converted to the shared schema below
 - `partial` — `True` for filter-only parquet (metadata, no model-format export)
 
@@ -483,9 +483,9 @@ Contributed edit-level tables should use the shared standardized columns (parque
 | `editing_efficiency`                     | float | Measured prime-editing efficiency                        |
 | `original_fold`                          | float | Optional source train/val/test fold id (`NaN` if none) |
 
-### Endogenous extension (chromosomal edits)
+### Coordinate extension
 
-If `target_context` is `endogenous` (edits measured at native chromosomal locations), the standardized row is still a **full PE-core record**: wild-type / mutant sequences, edit flags, and all geometry columns. Sequences sit on a **200 bp target-strand genomic window** with the 20-nt protospacer at offset 90 (90 bp of 5' context + spacer + 90 bp of 3' context), so later conversion can crop DeepPrime's 74-mer, OPED's 47-mer, or PRIDICT's author frame without inventing 3' DNA.
+If `target_context` is `native_locus` or `integrated_mapped`, the standardized row is still a **full PE-core record** when sequences were recovered: wild-type / mutant sequences, edit flags, and all geometry columns. Native-locus sequences sit on a **200 bp target-strand genomic window** with the 20-nt protospacer at offset 90 (90 bp of 5' context + spacer + 90 bp of 3' context), so later conversion can crop DeepPrime's 74-mer, OPED's 47-mer, or PRIDICT's author frame without inventing 3' DNA. `integrated_unmapped` rows have no landing coordinate; the gene a cassette sequence was copied from is not that coordinate.
 
 Also include these coordinate columns. Values may be null when a field is unknown; the columns themselves should still be present.
 
