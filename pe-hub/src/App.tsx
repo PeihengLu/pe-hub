@@ -2,6 +2,7 @@ import { useState } from 'react'
 import HubNavbar, {
   type DatabasePage,
   type EnsemblePage,
+  type HomePageId,
   type HubSection,
 } from '@components/HubNavbar'
 import ServiceGate from '@components/ServiceGate'
@@ -19,12 +20,14 @@ import PipelinePage from '@apps/ensemble/pages/PipelinePage'
 
 function App() {
   const [section, setSection] = useState<HubSection>('home')
+  const [homePage, setHomePage] = useState<HomePageId>('overview')
   const [databasePage, setDatabasePage] = useState<DatabasePage>('catalog')
   const [ensemblePage, setEnsemblePage] = useState<EnsemblePage>('experiments')
 
   const renderContent = () => {
     if (section === 'home') {
-      return <HomePage />
+      if (homePage === 'docs') return <DocumentationPage />
+      return <HomePage page={homePage} />
     }
 
     if (section === 'database') {
@@ -46,12 +49,11 @@ function App() {
           {ensemblePage === 'pipeline' && <PipelinePage />}
           {ensemblePage === 'ensemble' && <EnsembleToolPage />}
           {ensemblePage === 'weights' && <WeightsPage />}
-          {ensemblePage === 'docs' && <DocumentationPage />}
         </ServiceGate>
       )
     }
 
-    return <HomePage />
+    return <HomePage page="overview" />
   }
 
   return (
@@ -59,6 +61,15 @@ function App() {
       <HubNavbar
         section={section}
         onSectionChange={setSection}
+        onHomeLanding={() => {
+          setSection('home')
+          setHomePage('overview')
+        }}
+        homePage={homePage}
+        onHomePageChange={(page) => {
+          setSection('home')
+          setHomePage(page)
+        }}
         databasePage={databasePage}
         onDatabasePageChange={setDatabasePage}
         ensemblePage={ensemblePage}

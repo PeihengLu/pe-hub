@@ -2,10 +2,17 @@ import { Database, FlaskConical, ExternalLink, FileUp } from 'lucide-react'
 import Card from '@components/Card'
 import ServiceGate from '@components/ServiceGate'
 import AddModelPage from '@apps/ensemble/pages/AddModelPage'
+import type { HomePageId } from '@components/HubNavbar'
 import { SERVICES, serviceBaseUrl, serviceDocsUrl } from '@config/services'
 import { useServiceHealth } from '@context/ServiceHealthProvider'
 
-export default function HomePage() {
+export default function HomePage({ page }: { page: Exclude<HomePageId, 'docs'> }) {
+  if (page === 'add-data') return <AddDataPanel />
+  if (page === 'add-model') return <AddModelPanel />
+  return <OverviewPanel />
+}
+
+function OverviewPanel() {
   const { health } = useServiceHealth()
 
   const cards = [
@@ -82,49 +89,57 @@ export default function HomePage() {
           })}
         </div>
       </div>
-
-      <section id="add-data" className="space-y-4 pt-6 border-t border-line">
-        <div className="flex flex-wrap items-center gap-3">
-          <h2 className="text-2xl font-bold text-ink">Add Data</h2>
-          <span className="inline-flex rounded-full border border-line-strong bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-ink-muted">
-            Coming soon
-          </span>
-        </div>
-        <p className="text-sm text-ink-muted">
-          Upload, validate, and register new prime editing datasets into PE-DB.
-        </p>
-        <Card>
-          <div className="flex items-start gap-4">
-            <div className="rounded-lg bg-surface-raised p-2.5 text-primary-600 shrink-0">
-              <FileUp className="w-5 h-5" />
-            </div>
-            <div className="space-y-1.5 text-sm text-ink-muted">
-              <p className="font-medium text-ink">
-                Dataset ingestion and verification workflow (planned)
-              </p>
-              <p>
-                This section will let you upload custom or standardized datasets,
-                validate schema and sequence fields against small verification
-                datasets, and ingest them directly into the PE-DB catalog.
-              </p>
-            </div>
-          </div>
-        </Card>
-      </section>
-
-      <section id="add-model" className="space-y-4 pt-6 border-t border-line">
-        <div>
-          <h2 className="text-2xl font-bold text-ink">Add New Model</h2>
-          <p className="text-sm text-ink-muted mt-1">
-            Upload a plugin zip, run validation, and activate it for Train and Benchmark.
-          </p>
-        </div>
-        <ServiceGate serviceId="pe-db">
-          <ServiceGate serviceId="pe-ensemble">
-            <AddModelPage hideHeader />
-          </ServiceGate>
-        </ServiceGate>
-      </section>
     </div>
+  )
+}
+
+function AddDataPanel() {
+  return (
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-2xl font-bold text-ink">Add Data</h2>
+        <span className="inline-flex rounded-full border border-line-strong bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-ink-muted">
+          Coming soon
+        </span>
+      </div>
+      <p className="text-sm text-ink-muted">
+        Upload, validate, and register new prime editing datasets into PE-DB.
+      </p>
+      <Card>
+        <div className="flex items-start gap-4">
+          <div className="rounded-lg bg-surface-raised p-2.5 text-primary-600 shrink-0">
+            <FileUp className="w-5 h-5" />
+          </div>
+          <div className="space-y-1.5 text-sm text-ink-muted">
+            <p className="font-medium text-ink">
+              Dataset ingestion and verification workflow (planned)
+            </p>
+            <p>
+              This section will let you upload custom or standardized datasets,
+              validate schema and sequence fields against small verification
+              datasets, and ingest them directly into the PE-DB catalog.
+            </p>
+          </div>
+        </div>
+      </Card>
+    </section>
+  )
+}
+
+function AddModelPanel() {
+  return (
+    <section className="space-y-4">
+      <div>
+        <h2 className="text-2xl font-bold text-ink">Add New Model</h2>
+        <p className="text-sm text-ink-muted mt-1">
+          Upload a plugin zip, run validation, and activate it for Train and Benchmark.
+        </p>
+      </div>
+      <ServiceGate serviceId="pe-db">
+        <ServiceGate serviceId="pe-ensemble">
+          <AddModelPage hideHeader />
+        </ServiceGate>
+      </ServiceGate>
+    </section>
   )
 }

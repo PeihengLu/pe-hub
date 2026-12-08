@@ -4,9 +4,18 @@ Unified React frontend for the PE Database and PE Ensemble APIs.
 
 ## Features
 
-- Single site with **Database** and **Ensemble** sections
+- Single site with **Home**, **Database**, and **Ensemble** sections
 - Live health checks per backend (nav status dots)
 - Offline screens with copy-paste startup commands when a service is down
+
+### Home section
+
+- **Overview** — landing page for the two services
+- **Add data** — planned dataset upload (not yet available)
+- **Add model** — upload, validate and activate a model plugin (see
+  [`plugins/README.md`](../plugins/README.md))
+- **Documentation** — panel guide, HTTP APIs, and `pedb` / `peen` usage.
+  Interactive OpenAPI remains at `/docs` on each backend
 
 ### Database section
 
@@ -15,13 +24,10 @@ Unified React frontend for the PE Database and PE Ensemble APIs.
 
 ### Ensemble section
 
-- **Benchmark** — evaluate models on PE-DB test splits (async job queue)
+- **Benchmark** — design a model × datasheet matrix and inspect synced correlations
+- **Pipeline** — wire train, fine-tune, ensemble, and evaluate blocks into a `peen` script
 - **Design** — enumerate OptiPrime / Anzalone-qualified pegRNAs and rank by model or ensemble score
-- **Train** — submit training jobs, pick compute device, stream logs, view job history
-- **Ensemble** — combine model outputs
-- **Docs** — inline API reference (full docs at `/docs` on each backend)
-- **Add model** — upload, validate and activate a model plugin (see
-  [`plugins/README.md`](../plugins/README.md))
+- **Weights** — list registered checkpoints and delete trained sets
 
 ## Getting started
 
@@ -76,9 +82,10 @@ src/
 ### How the UI is structured
 
 - **Routing is state, not URLs.** `App.tsx` switches on a `HubSection`
-  (`home`, `database`, `ensemble`); the ensemble section switches
-  again between `benchmark`, `design`, `train`, `ensemble` and `docs`. There is
-  no react-router, so deep links are not available.
+  (`home`, `database`, `ensemble`). Home switches among `overview`,
+  `add-data`, `add-model`, and `docs`. Ensemble switches among `experiments`
+  (labeled Benchmark), `pipeline`, `design`, and `weights`. There is no
+  react-router, so deep links are not available.
 - **Backends are gated on health.** `ServiceHealthProvider` polls each backend
   and `ServiceGate` renders an offline screen with copy-paste startup commands
   instead of letting requests fail.

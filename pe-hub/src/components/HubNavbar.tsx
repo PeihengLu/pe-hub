@@ -4,6 +4,7 @@ import { SERVICES, type ServiceId } from '@config/services'
 import { useServiceHealth } from '@context/ServiceHealthProvider'
 
 export type HubSection = 'home' | 'database' | 'ensemble'
+export type HomePageId = 'overview' | 'add-data' | 'add-model' | 'docs'
 export type DatabasePage = 'catalog' | 'export'
 export type EnsemblePage =
   | 'experiments'
@@ -13,11 +14,13 @@ export type EnsemblePage =
   | 'pipeline'
   | 'ensemble'
   | 'weights'
-  | 'docs'
 
 interface HubNavbarProps {
   section: HubSection
   onSectionChange: (section: HubSection) => void
+  onHomeLanding: () => void
+  homePage: HomePageId
+  onHomePageChange: (page: HomePageId) => void
   databasePage: DatabasePage
   onDatabasePageChange: (page: DatabasePage) => void
   ensemblePage: EnsemblePage
@@ -55,6 +58,9 @@ function StatusDot({ serviceIds }: { serviceIds: ServiceId[] }) {
 export default function HubNavbar({
   section,
   onSectionChange,
+  onHomeLanding,
+  homePage,
+  onHomePageChange,
   databasePage,
   onDatabasePageChange,
   ensemblePage,
@@ -66,19 +72,25 @@ export default function HubNavbar({
     { id: 'ensemble', label: 'Ensemble', serviceIds: ['pe-ensemble'] },
   ]
 
+  const homeNav: { id: HomePageId; label: string }[] = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'add-data', label: 'Add data' },
+    { id: 'add-model', label: 'Add model' },
+    { id: 'docs', label: 'Documentation' },
+  ]
+
   const databaseNav: { id: DatabasePage; label: string }[] = [
     { id: 'catalog', label: 'Catalog' },
     { id: 'export', label: 'Export' },
   ]
 
-  // Benchmark / Train / Ensemble pages stay in the type union + App routes
-  // but are hidden from the nav for now.
+  // Single-model Evaluate, Train, and Ensemble pages stay in the type union
+  // and App routes but are hidden from the nav for now.
   const ensembleNav: { id: EnsemblePage; label: string }[] = [
     { id: 'experiments', label: 'Benchmark' },
     { id: 'pipeline', label: 'Pipeline' },
     { id: 'design', label: 'Design' },
     { id: 'weights', label: 'Weights' },
-    { id: 'docs', label: 'Docs' },
   ]
 
   return (
@@ -87,7 +99,7 @@ export default function HubNavbar({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <button
             type="button"
-            onClick={() => onSectionChange('home')}
+            onClick={onHomeLanding}
             className="flex items-center gap-3 text-left"
           >
             <Dna className="w-8 h-8 text-primary-500" />
@@ -118,6 +130,26 @@ export default function HubNavbar({
             ))}
           </div>
         </div>
+
+        {section === 'home' && (
+          <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-header-line">
+            {homeNav.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onHomePageChange(item.id)}
+                className={clsx(
+                  'px-3 py-1.5 rounded-md text-sm font-medium transition-all',
+                  homePage === item.id
+                    ? 'bg-primary-600 text-header'
+                    : 'text-header-muted hover:bg-header-raised hover:text-header-ink'
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {section === 'database' && (
           <div className="flex flex-wrap gap-2 mt-4 pt-4 border-t border-header-line">
