@@ -29,6 +29,7 @@ import LoadingSpinner from '@components/LoadingSpinner'
 import { useDesktopContext } from '@components/DesktopSetupGate'
 import { openExperimentsDir } from '@config/desktop'
 import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
+import LocalRunPanel from '@apps/ensemble/components/LocalRunPanel'
 import DataBlockModal from '@apps/ensemble/components/pipeline/DataBlockModal'
 import { pipelineNodeTypes } from '@apps/ensemble/components/pipeline/PipelineNodes'
 import TunableParamsEditor from '@apps/ensemble/components/pipeline/TunableParamsEditor'
@@ -39,6 +40,9 @@ import {
   connectedModelName,
   connectedTrainOptimizers,
   isValidPipelineConnection,
+  modelNameForNode,
+  parseHandle,
+  upstreamTrainNode,
 } from '@apps/ensemble/utils/pipelineConnections'
 import {
   clearPipelineDraft,
@@ -54,6 +58,7 @@ import {
 import { slugifyBenchmarkName } from '@apps/ensemble/utils/benchmarkScript'
 import {
   createNodeData,
+  nextBlockIndex,
   nodeKindLabel,
   weightOutPorts,
   type DataNodeData,
@@ -69,7 +74,6 @@ import type { EnsembleKind } from '@apps/ensemble/services/api'
 const PALETTE: PipelineNodeKind[] = [
   'model',
   'data',
-  'tune',
   'train',
   'fine_tune',
   'ensemble',
@@ -265,7 +269,9 @@ function PipelineCanvasInner({
     : undefined
 
   const selectedTuneModel = useMemo(() => {
-    if (!selectedNode || selectedData?.kind !== 'tune') return undefined
+    if (!selectedNode || (selectedData?.kind !== 'tune' && selectedData?.kind !== 'train')) {
+      return undefined
+    }
     return connectedModelName(selectedNode.id, nodes, edges)
   }, [selectedNode, selectedData?.kind, nodes, edges])
 
@@ -274,7 +280,41 @@ function PipelineCanvasInner({
     return connectedTrainOptimizers(selectedNode.id, nodes, edges)
   }, [selectedNode, selectedData?.kind, nodes, edges])
 
-  const selectedTuneOptimizer = selectedTuneTrainTargets[0]?.optimizer
+  const selectedUpstreamTrain = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'fine_tune') return undefined
+    return upstreamTrainNode(selectedNode.id, nodes, edges)
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedFineTuneModel = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'fine_tune') return undefined
+    return modelNameForNode(selectedNode.id, nodes, edges)
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedEvaluateNote = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'evaluate') return undefined
+    const scoreEdge = edges.find(
+      (edge) =>
+        edge.target === selectedNode.id &&
+        (edge.targetHandle === 'weights' || edge.targetHandle === 'ensemble')
+    )
+    if (!scoreEdge) {
+      return 'Wire weights or an ensemble, plus a data block. Evaluate scores the test side of that split.'
+    }
+    if (parseHandle(scoreEdge.sourceHandle)?.port === 'ensemble' || scoreEdge.targetHandle === 'ensemble') {
+      const source = nodes.find((item) => item.id === scoreEdge.source)
+      const sourceData = source?.data as { label?: string } | undefined
+      return `Scores ${sourceData?.label ?? 'the ensemble'} on the test side of the connected split.`
+    }
+    const modelName = modelNameForNode(scoreEdge.source, nodes, edges)
+    return modelName
+      ? `Model ${modelName} comes from the weights. This block scores the test side of the connected split.`
+      : 'Wire weights that come from a Train block. This block scores the test side of the connected split.'
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedTuneOptimizer =
+    selectedData?.kind === 'train'
+      ? selectedData.optimizer || 'adam'
+      : selectedTuneTrainTargets[0]?.optimizer
 
   const {
     data: tunableParams,
@@ -289,7 +329,8 @@ function PipelineCanvasInner({
       }),
     {
       enabled:
-        selectedData?.kind === 'tune' &&
+        ((selectedData?.kind === 'train' && Boolean(selectedData.tuneEnabled)) ||
+          selectedData?.kind === 'tune') &&
         Boolean(selectedTuneModel || selectedTuneOptimizer),
       select: (response) => response.data,
     }
@@ -374,7 +415,13 @@ function PipelineCanvasInner({
 
   const addBlock = (kind: PipelineNodeKind) => {
     const id = newId(kind)
-    const data = createNodeData(kind, nodes.length) as unknown as Record<string, unknown>
+    const existingLabels = nodes
+      .filter((node) => asPipelineData(node.data).kind === kind)
+      .map((node) => asPipelineData(node.data).label)
+    const data = createNodeData(kind, nextBlockIndex(kind, existingLabels)) as unknown as Record<
+      string,
+      unknown
+    >
     const step = snapToGrid ? PIPELINE_GRID_SIZE : 24
     const offset = nodes.length * step
     const node: Node = {
@@ -463,10 +510,12 @@ function PipelineCanvasInner({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <p className="text-ink-muted max-w-3xl">
             Drag functional blocks onto the canvas and wire allowed ports. Model supplies
-            architecture; Data defines datasets (double-click to edit); Tune is an optional
-            hparams source for Train / Fine-tune. Train and Fine-tune expose one weights port
-            per fold when the connected Data uses cross-validation. Ensemble merges members;
-            Evaluate takes model + eval data + weights.
+            architecture; Data defines datasets (double-click to edit). Train can search
+            hyperparameters before it registers weights. Fine-tune takes a pretrained weight
+            and data, and infers the model from that weight. Train and Fine-tune expose one
+            weights port per fold when the connected Data uses cross-validation. Ensemble
+            merges members. Evaluate takes weights or an ensemble plus a data block, and scores
+            the test side of that split.
           </p>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {draftSavedAt && nodes.length > 0 && (
@@ -515,8 +564,10 @@ function PipelineCanvasInner({
           </div>
         </Card>
 
-        <div className="pipeline-canvas h-[34rem] rounded-xl border border-line bg-canvas overflow-hidden">
+        <div className="pipeline-canvas relative h-[34rem] overflow-hidden rounded-xl border border-line bg-canvas xl:h-auto">
+          <div className="absolute inset-0">
           <ReactFlow
+            className="h-full w-full"
             nodes={nodes}
             edges={edges}
             onNodesChange={onNodesChange}
@@ -590,6 +641,7 @@ function PipelineCanvasInner({
               maskColor="rgb(42 26 28 / 0.12)"
             />
           </ReactFlow>
+          </div>
         </div>
 
         <Card title="Inspector">
@@ -672,6 +724,144 @@ function PipelineCanvasInner({
                     options={optimizerOptions}
                   />
                 </div>
+              )}
+
+              {selectedData.kind === 'evaluate' && selectedEvaluateNote && (
+                <p className="text-xs text-ink-faint">{selectedEvaluateNote}</p>
+              )}
+
+              {selectedData.kind === 'fine_tune' && (
+                <p className="text-xs text-ink-faint">
+                  {selectedFineTuneModel
+                    ? `Model ${selectedFineTuneModel} comes from the pretrained weight${
+                        selectedUpstreamTrain ? ` (${selectedUpstreamTrain.data.label})` : ''
+                      }. Learning rate, epochs, and optimizer stay on this block.`
+                    : 'Wire a pretrained weight to set the model. Learning rate, epochs, and optimizer stay on this block.'}
+                </p>
+              )}
+
+              {selectedData.kind === 'train' && (
+                <>
+                  <label className="flex items-center gap-2 text-sm text-ink-muted">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedData.tuneEnabled)}
+                      onChange={(event) =>
+                        updateSelected({ tuneEnabled: event.target.checked })
+                      }
+                    />
+                    Tune hyperparameters
+                  </label>
+                  {selectedData.tuneEnabled && (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-ink-muted mb-1">
+                          Optuna trials
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={selectedData.nTrials ?? 20}
+                          onChange={(event) =>
+                            updateSelected({
+                              nTrials: Number(event.target.value) || 20,
+                            })
+                          }
+                          className="w-full px-3 py-2 border border-line-strong rounded-lg text-sm"
+                        />
+                      </div>
+                      <p className="text-xs text-ink-faint">
+                        The search uses this block's data. Test rows stay held out, and the
+                        weights port is the best trial retrained with this block's architecture.
+                      </p>
+                      <div className="space-y-2.5 pt-1 border-t border-line max-h-[22rem] overflow-y-auto pr-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink">Tunable parameters</span>
+                          {((selectedTuneModel &&
+                            Object.keys(selectedData.modelParamOverrides?.[selectedTuneModel] ?? {})
+                              .length > 0) ||
+                            Object.keys(
+                              selectedData.optimizerParamOverrides?.[selectedTuneOptimizer ?? 'adam'] ??
+                                {}
+                            ).length > 0) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextModelOverrides = {
+                                  ...(selectedData.modelParamOverrides ?? {}),
+                                }
+                                const nextOptimizerOverrides = {
+                                  ...(selectedData.optimizerParamOverrides ?? {}),
+                                }
+                                if (selectedTuneModel) delete nextModelOverrides[selectedTuneModel]
+                                delete nextOptimizerOverrides[selectedTuneOptimizer ?? 'adam']
+                                updateSelected({
+                                  modelParamOverrides: nextModelOverrides,
+                                  optimizerParamOverrides: nextOptimizerOverrides,
+                                })
+                              }}
+                              className="text-[11px] text-ink-muted hover:text-ink underline"
+                            >
+                              Reset ranges
+                            </button>
+                          )}
+                        </div>
+                        {tunableParamsLoading ? (
+                          <p className="text-xs text-ink-faint">Loading tunable parameters…</p>
+                        ) : tunableParamsError ? (
+                          <p className="text-xs text-red-700">
+                            Could not load tunable parameters from pe-ensemble.
+                          </p>
+                        ) : (
+                          <>
+                            {!selectedTuneModel ? (
+                              <div className="rounded-lg border border-dashed border-line bg-canvas p-2.5 text-xs text-ink-faint">
+                                Connect a Model block to view and configure model tunable parameters.
+                              </div>
+                            ) : (
+                              <TunableParamsEditor
+                                title={`Model · ${selectedTuneModel}`}
+                                specs={tunableParams?.model_parameters ?? []}
+                                overrides={
+                                  selectedData.modelParamOverrides?.[selectedTuneModel] ?? {}
+                                }
+                                onChange={(next) =>
+                                  updateSelected({
+                                    modelParamOverrides: {
+                                      ...(selectedData.modelParamOverrides ?? {}),
+                                      [selectedTuneModel]: next,
+                                    },
+                                  })
+                                }
+                                emptyMessage={`No tunable model parameters exposed for ${selectedTuneModel}.`}
+                              />
+                            )}
+                            <TunableParamsEditor
+                              title={`Optimizer · ${
+                                optimizerOptions.find((item) => item.value === (selectedTuneOptimizer ?? 'adam'))
+                                  ?.label ?? (selectedTuneOptimizer ?? 'adam')
+                              }`}
+                              specs={tunableParams?.optimizer_parameters ?? []}
+                              overrides={
+                                selectedData.optimizerParamOverrides?.[selectedTuneOptimizer ?? 'adam'] ??
+                                {}
+                              }
+                              onChange={(next) =>
+                                updateSelected({
+                                  optimizerParamOverrides: {
+                                    ...(selectedData.optimizerParamOverrides ?? {}),
+                                    [selectedTuneOptimizer ?? 'adam']: next,
+                                  },
+                                })
+                              }
+                              emptyMessage={`No tunable parameters exposed for ${selectedTuneOptimizer ?? 'adam'}.`}
+                            />
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </>
               )}
 
               {selectedData.kind === 'tune' && (
@@ -1006,6 +1196,18 @@ function PipelineCanvasInner({
               </div>
             </div>
           )}
+
+          <LocalRunPanel
+            isDesktop={isDesktop}
+            envReady={Boolean(desktopStatus?.envReady)}
+            runMode={runMode}
+            experimentsDir={experimentsDir}
+            slug={slugifyBenchmarkName(runName || 'pe-hub-pipeline')}
+            scriptsRoot={desktopStatus?.scriptsRoot ?? null}
+            needsScripts={false}
+            canStart={nodes.length > 0}
+            getScript={() => buildScript()}
+          />
 
           <div className="flex flex-col sm:flex-row gap-2">
             <CopyCliButton

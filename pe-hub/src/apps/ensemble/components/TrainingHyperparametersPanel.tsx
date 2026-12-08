@@ -93,7 +93,7 @@ interface TrainingHyperparametersPanelProps {
   weightsLoading?: boolean
 }
 
-function buildArchitecturePayload(
+export function buildArchitecturePayload(
   modelName: string,
   values: HyperparameterFormState
 ): Record<string, unknown> {

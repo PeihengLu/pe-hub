@@ -61,7 +61,9 @@ const pathInputClass =
   'w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 focus:border-indigo-500 focus:outline-none'
 
 export default function DesktopSetupGate({ children }: { children: ReactNode }) {
-  const isDesktop = isTauriDesktop()
+  const tauriDesktop = isTauriDesktop()
+  const devMirror = import.meta.env.DEV && !tauriDesktop
+  const isDesktop = tauriDesktop || devMirror
   const [phase, setPhase] = useState<Phase>(isDesktop ? 'checking' : 'ready')
   const [status, setStatus] = useState<DesktopStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -128,6 +130,10 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
       setStatus(next)
       syncPathInputs(next)
       setInstallOptiprime(next.platform !== 'windows')
+      if (devMirror) {
+        setPhase('ready')
+        return
+      }
       if (!next.envReady) {
         setPhase('setup')
         return
@@ -137,7 +143,7 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
       setError(err instanceof Error ? err.message : String(err))
       setPhase('error')
     }
-  }, [launchBackends, syncPathInputs])
+  }, [devMirror, launchBackends, syncPathInputs])
 
   useEffect(() => {
     if (!isDesktop) return
@@ -509,6 +515,12 @@ export default function DesktopSetupGate({ children }: { children: ReactNode }) 
                 <button
                   type="button"
                   onClick={() => {
+                    if (devMirror) {
+                      setPathsError(
+                        'Python setup runs in the desktop window. This browser session uses the Python already available on this machine.',
+                      )
+                      return
+                    }
                     setSettingsOpen(false)
                     setPhase('setup')
                   }}

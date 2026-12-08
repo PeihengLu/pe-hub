@@ -37,21 +37,26 @@ describe('pipelineConnections', () => {
     ).toBe(true)
   })
 
-  it('rejects train-mode data → evaluate', () => {
-    const nodes = [node('d', 'data'), node('e', 'evaluate')]
+  it('allows the same data block into train and evaluate', () => {
+    const nodes = [node('d', 'data'), node('t', 'train'), node('e', 'evaluate')]
+    expect(
+      isValidPipelineConnection(
+        { source: 'd', sourceHandle: 'data', target: 't', targetHandle: 'data' },
+        nodes,
+        []
+      )
+    ).toBe(true)
     expect(
       isValidPipelineConnection(
         { source: 'd', sourceHandle: 'data', target: 'e', targetHandle: 'data' },
         nodes,
         []
       )
-    ).toBe(false)
+    ).toBe(true)
   })
 
-  it('allows eval data → evaluate and optional tune hparams → train', () => {
-    const data = node('d', 'data')
-    ;(data.data as { mode: string }).mode = 'eval'
-    const nodes = [data, node('e', 'evaluate'), node('tune', 'tune'), node('t', 'train')]
+  it('allows data → evaluate and optional tune hparams → train', () => {
+    const nodes = [node('d', 'data'), node('e', 'evaluate'), node('tune', 'tune'), node('t', 'train')]
     expect(
       isValidPipelineConnection(
         { source: 'd', sourceHandle: 'data', target: 'e', targetHandle: 'data' },
@@ -166,5 +171,84 @@ describe('tune model & optimizer resolution', () => {
     expect(script).toContain('"hidden_size":{"enabled":true,"choices":[64,256]}')
     expect(script).toContain('"momentum":{"enabled":true,"low":0.5,"high":0.9}')
     expect(script).not.toContain('"lr":{"enabled":true,"low":0.0001')
+  })
+
+  it('runs Optuna inside a train block and keeps architecture fixed', () => {
+    const modelNode = node('m', 'model')
+    const dataNode = node('d', 'data')
+    const trainNode = node('tr', 'train')
+    const trainData = trainNode.data as {
+      tuneEnabled?: boolean
+      nTrials?: number
+      hyperparameters: { dpHiddenSize: string }
+      optimizer: string
+    }
+    trainData.tuneEnabled = true
+    trainData.nTrials = 8
+    trainData.optimizer = 'sgd'
+    trainData.hyperparameters.dpHiddenSize = '256'
+
+    const script = exportPipelineGraphShell(
+      [modelNode, dataNode, trainNode],
+      [
+        { id: 'e1', source: 'm', sourceHandle: 'model', target: 'tr', targetHandle: 'model' },
+        { id: 'e2', source: 'd', sourceHandle: 'data', target: 'tr', targetHandle: 'data' },
+      ]
+    )
+    expect(script).toContain('peen tune')
+    expect(script).not.toContain('peen train')
+    expect(script).toContain('--n-trials 8')
+    expect(script).toContain('--register-best-weights')
+    expect(script).toContain('"hidden_size":256')
+    expect(script).toContain('"optimizer":"sgd"')
+  })
+
+  it('copies train architecture into the fine-tune command', () => {
+    const modelNode = node('m', 'model')
+    const trainDataNode = node('d', 'data')
+    const fineDataNode = node('d2', 'data')
+    const trainNode = node('tr', 'train')
+    ;(trainNode.data as { hyperparameters: { dpHiddenSize: string; dpNumLayers: string } }).hyperparameters.dpHiddenSize = '256'
+    ;(trainNode.data as { hyperparameters: { dpNumLayers: string } }).hyperparameters.dpNumLayers = '3'
+    const fineNode = node('ft', 'fine_tune')
+    ;(fineNode.data as { hyperparameters: { dpHiddenSize: string } }).hyperparameters.dpHiddenSize = '32'
+
+    const script = exportPipelineGraphShell(
+      [modelNode, trainDataNode, fineDataNode, trainNode, fineNode],
+      [
+        { id: 'e1', source: 'm', sourceHandle: 'model', target: 'tr', targetHandle: 'model' },
+        { id: 'e2', source: 'd', sourceHandle: 'data', target: 'tr', targetHandle: 'data' },
+        { id: 'e4', source: 'd2', sourceHandle: 'data', target: 'ft', targetHandle: 'data' },
+        { id: 'e5', source: 'tr', sourceHandle: 'weights', target: 'ft', targetHandle: 'weights' },
+      ]
+    )
+    expect(script).toContain("--model 'deepprime'")
+    const fineTuneCommand = script.split('peen train').at(-1) ?? ''
+    expect(fineTuneCommand).toContain('"hidden_size":256')
+    expect(fineTuneCommand).toContain('"num_layers":3')
+    expect(fineTuneCommand).not.toContain('"hidden_size":32')
+  })
+
+  it('evaluates train weights on the shared data split and infers the model', () => {
+    const script = exportPipelineGraphShell(
+      [node('m', 'model'), node('d', 'data'), node('tr', 'train'), node('ev', 'evaluate')],
+      [
+        { id: 'e1', source: 'm', sourceHandle: 'model', target: 'tr', targetHandle: 'model' },
+        { id: 'e2', source: 'd', sourceHandle: 'data', target: 'tr', targetHandle: 'data' },
+        { id: 'e3', source: 'd', sourceHandle: 'data', target: 'ev', targetHandle: 'data' },
+        { id: 'e4', source: 'tr', sourceHandle: 'weights', target: 'ev', targetHandle: 'weights' },
+      ]
+    )
+    const evaluateCommand = script.split('peen evaluate').at(-1) ?? ''
+    expect(evaluateCommand).toContain("--model 'deepprime'")
+    expect(evaluateCommand).toContain('--split-strategy holdout_3')
+    expect(evaluateCommand).toContain('--custom-benchmark')
+    expect(
+      isValidPipelineConnection(
+        { source: 'm', sourceHandle: 'model', target: 'ev', targetHandle: 'model' },
+        [node('m', 'model'), node('ev', 'evaluate')],
+        []
+      )
+    ).toBe(false)
   })
 })

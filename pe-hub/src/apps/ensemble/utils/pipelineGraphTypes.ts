@@ -19,8 +19,6 @@ export type PipelineNodeKind =
 /** Typed wire kinds. */
 export type PipelinePortKind = 'model' | 'data' | 'weights' | 'hparams' | 'ensemble'
 
-export type DataBlockMode = 'train' | 'eval'
-
 export interface PipelineDataState {
   filterRows: AttributeFilterRow[]
   splitStrategy: SplitStrategy
@@ -42,7 +40,6 @@ export interface ModelNodeData {
 export interface DataNodeData {
   kind: 'data'
   label: string
-  mode: DataBlockMode
   data: PipelineDataState
 }
 
@@ -64,6 +61,11 @@ export interface TrainNodeData {
   device: string
   optimizer?: string
   hyperparameters: HyperparameterFormState
+  /** Search training hyperparameters with Optuna before registering this block's weights. */
+  tuneEnabled?: boolean
+  nTrials?: number
+  modelParamOverrides?: Record<string, Record<string, TunableParamOverride>>
+  optimizerParamOverrides?: Record<string, Record<string, TunableParamOverride>>
 }
 
 export interface FineTuneNodeData {
@@ -106,28 +108,15 @@ export const PORT_COLORS: Record<PipelinePortKind, string> = {
   ensemble: '#5c4a45',
 }
 
-export function defaultDataState(mode: DataBlockMode): PipelineDataState {
-  if (mode === 'train') {
-    return {
-      filterRows: [],
-      splitStrategy: 'holdout_3',
-      trainPct: '0.7',
-      valPct: '0.15',
-      testPct: '0.15',
-      cvFolds: '5',
-      useOriginalFold: false,
-      originalFoldTestValue: '-1',
-      splitRandomState: '42',
-    }
-  }
+export function defaultDataState(): PipelineDataState {
   return {
     filterRows: [],
-    splitStrategy: 'holdout_2',
-    trainPct: '0.8',
+    splitStrategy: 'holdout_3',
+    trainPct: '0.7',
     valPct: '0.15',
-    testPct: '0.2',
+    testPct: '0.15',
     cvFolds: '5',
-    useOriginalFold: true,
+    useOriginalFold: false,
     originalFoldTestValue: '-1',
     splitRandomState: '42',
   }
@@ -152,6 +141,20 @@ export function nodeKindLabel(kind: PipelineNodeKind): string {
   }
 }
 
+/** Zero-based index for the next `Kind N` label, counting only that block type. */
+export function nextBlockIndex(kind: PipelineNodeKind, existingLabels: readonly string[]): number {
+  const prefix = `${nodeKindLabel(kind)} `
+  const used = new Set<number>()
+  for (const label of existingLabels) {
+    if (!label.startsWith(prefix)) continue
+    const suffix = label.slice(prefix.length)
+    if (/^\d+$/.test(suffix)) used.add(Number(suffix))
+  }
+  let number = 1
+  while (used.has(number)) number += 1
+  return number - 1
+}
+
 export function createNodeData(kind: PipelineNodeKind, index: number): PipelineNodeData {
   const n = index + 1
   switch (kind) {
@@ -161,8 +164,7 @@ export function createNodeData(kind: PipelineNodeKind, index: number): PipelineN
       return {
         kind,
         label: `Data ${n}`,
-        mode: 'train',
-        data: defaultDataState('train'),
+        data: defaultDataState(),
       }
     case 'tune':
       return {
@@ -181,6 +183,10 @@ export function createNodeData(kind: PipelineNodeKind, index: number): PipelineN
         device: 'auto',
         optimizer: 'adam',
         hyperparameters: { ...DEFAULT_HYPERPARAMETERS },
+        tuneEnabled: false,
+        nTrials: 20,
+        modelParamOverrides: {},
+        optimizerParamOverrides: {},
       }
     case 'fine_tune':
       return {

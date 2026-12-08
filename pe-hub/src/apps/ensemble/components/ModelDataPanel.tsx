@@ -16,7 +16,7 @@ import { exportFormatForModel } from '@apps/ensemble/config/modelFormats'
 import { buildTrainingSplitParams } from '@apps/ensemble/utils/trainingRequest'
 import { useCatalogFilterOptions } from '@/hooks/useCatalogFilterOptions'
 
-export type ModelDataPanelMode = 'train' | 'benchmark' | 'ensemble'
+export type ModelDataPanelMode = 'train' | 'benchmark' | 'ensemble' | 'pipeline'
 
 const MODE_COPY: Record<
   ModelDataPanelMode,
@@ -61,6 +61,19 @@ const MODE_COPY: Record<
       'Each matching datasheet is split independently and queued as its own benchmark job.',
     previewError: 'Failed to preview benchmark data',
     incompleteHint: 'Each added attribute needs at least one value before preview or benchmark.',
+  },
+  pipeline: {
+    title: 'Dataset',
+    intro:
+      'Choose the rows and the split. Train and Fine-tune fit on the training side. Evaluate scores the test side of the same split.',
+    splitDescription:
+      'Holdout test rows, the designated original_fold, and a cross-validation test holdout are the evaluation partition. The remaining rows are what Train and Fine-tune fit on.',
+    singleLabel: 'Single merged run',
+    batchLabel: 'Batch jobs',
+    singleHelp: 'Matching datasheets are merged before the split.',
+    batchHelp: 'Each datasheet is split on its own.',
+    previewError: 'Failed to preview data',
+    incompleteHint: 'Each added attribute needs at least one value before preview.',
   },
   ensemble: {
     title: 'Ensemble data',
@@ -166,11 +179,13 @@ export default function ModelDataPanel({
     <Card title={copy.title}>
       <p className="text-sm text-ink-muted mb-4">{copy.intro}</p>
 
-      <div className="mb-6 rounded-lg border border-line bg-canvas p-4">
-        <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Model format</p>
-        <p className="mt-1 font-medium text-ink">{formatMeta?.label ?? exportFormat}</p>
-        <p className="mt-1 text-sm text-ink-muted">{formatMeta?.description}</p>
-      </div>
+      {mode !== 'pipeline' && (
+        <div className="mb-6 rounded-lg border border-line bg-canvas p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Model format</p>
+          <p className="mt-1 font-medium text-ink">{formatMeta?.label ?? exportFormat}</p>
+          <p className="mt-1 text-sm text-ink-muted">{formatMeta?.description}</p>
+        </div>
+      )}
 
       <h3 className="text-sm font-semibold text-ink mb-3">Filter attributes</h3>
       {isLoading && <LoadingSpinner message="Loading filter options…" />}
@@ -222,6 +237,7 @@ export default function ModelDataPanel({
         />
       </div>
 
+      {mode !== 'pipeline' && (
       <div className="mt-8">
         <h3 className="text-sm font-semibold text-ink mb-3">Datasheet handling</h3>
         <div className="flex flex-wrap gap-4">
@@ -248,6 +264,7 @@ export default function ModelDataPanel({
           {batchMode ? copy.batchHelp : copy.singleHelp}
         </p>
       </div>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <button

@@ -3,8 +3,10 @@ pub mod backend;
 pub mod bootstrap;
 pub mod cli;
 pub mod paths;
+pub mod runs;
 
 use backend::{BackendState, BackendUrls};
+use runs::RunManager;
 use bootstrap::BootstrapOptions;
 use cli::CliStatus;
 use paths::{
@@ -30,6 +32,7 @@ pub struct DesktopStatus {
     pub installed_assets: Vec<String>,
     pub backend_urls: Option<BackendUrls>,
     pub cli: CliStatus,
+    pub scripts_root: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -84,6 +87,9 @@ fn get_desktop_status(
         installed_assets,
         backend_urls: state.current_urls(),
         cli: cli_status,
+        scripts_root: paths
+            .experiment_scripts_root()
+            .map(|path| path.to_string_lossy().to_string()),
     })
 }
 
@@ -364,6 +370,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(BackendState::default())
+        .manage(RunManager::default())
         .invoke_handler(tauri::generate_handler![
             get_desktop_status,
             run_bootstrap,
@@ -376,6 +383,8 @@ pub fn run() {
             open_app_data_dir,
             open_experiments_dir,
             list_synced_benchmarks,
+            runs::start_local_run,
+            runs::stop_local_run,
         ])
         .build(tauri::generate_context!())
         .expect("error while building PE Hub desktop application");
@@ -384,6 +393,8 @@ pub fn run() {
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
             let state = app_handle.state::<BackendState>();
             state.stop();
+            let runs = app_handle.state::<RunManager>();
+            runs.stop_all();
         }
     });
 }

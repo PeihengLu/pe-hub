@@ -5,6 +5,7 @@ import {
   type EnsembleNodeData,
   type PipelineNodeData,
   type PipelinePortKind,
+  type TrainNodeData,
 } from '@apps/ensemble/utils/pipelineGraphTypes'
 
 export function parseHandle(
@@ -53,6 +54,43 @@ export function connectedModelName(
   return data?.kind === 'model' ? data.modelName : undefined
 }
 
+/** Model name from a direct Model wire, or from the Train block behind a weights wire. */
+export function modelNameForNode(
+  nodeId: string,
+  nodes: Node[],
+  edges: Edge[]
+): string | undefined {
+  const direct = connectedModelName(nodeId, nodes, edges)
+  if (direct) return direct
+  const train = upstreamTrainNode(nodeId, nodes, edges)
+  if (!train) return undefined
+  return connectedModelName(train.id, nodes, edges)
+}
+
+/**
+ * Train block whose weights eventually feed `nodeId`.
+ * Fine-tune chains walk back to the train that set the model architecture.
+ */
+export function upstreamTrainNode(
+  nodeId: string,
+  nodes: Node[],
+  edges: Edge[],
+  seen: Set<string> = new Set()
+): { id: string; data: TrainNodeData } | undefined {
+  if (seen.has(nodeId)) return undefined
+  seen.add(nodeId)
+  const edge = edges.find((item) => item.target === nodeId && item.targetHandle === 'weights')
+  if (!edge) return undefined
+  const source = nodes.find((item) => item.id === edge.source)
+  const data = nodeData(source)
+  if (!source || !data) return undefined
+  if (data.kind === 'train') return { id: source.id, data }
+  if (data.kind === 'fine_tune' || data.kind === 'tune') {
+    return upstreamTrainNode(source.id, nodes, edges, seen)
+  }
+  return undefined
+}
+
 /** Resolve downstream Train / Fine-tune blocks connected to a Tune block's ``hparams`` output. */
 export function connectedTrainOptimizers(
   tuneNodeId: string,
@@ -86,9 +124,8 @@ export function expectedWeightHandles(
 
 /**
  * Connection rules:
- * - model → train | fine_tune | tune | evaluate (target handle model)
- * - data(train) → train | fine_tune | tune
- * - data(eval) → evaluate
+ * - model → train | tune (target handle model). Fine-tune and Evaluate infer the model from weights.
+ * - data → train | fine_tune | tune | evaluate. The consumer picks the partition from the split.
  * - hparams → train | fine_tune (optional)
  * - weights → fine_tune | evaluate | ensemble member slots
  * - ensemble → evaluate (target weights_in or ensemble)
@@ -130,21 +167,16 @@ export function isValidPipelineConnection(
       if (sourceHandle.port !== 'model') return false
       return (
         targetHandle.port === 'model' &&
-        (targetData.kind === 'train' ||
-          targetData.kind === 'fine_tune' ||
-          targetData.kind === 'tune' ||
-          targetData.kind === 'evaluate')
+        (targetData.kind === 'train' || targetData.kind === 'tune')
       )
     case 'data':
       if (sourceHandle.port !== 'data') return false
       if (targetHandle.port !== 'data') return false
-      if (sourceData.mode === 'eval') {
-        return targetData.kind === 'evaluate'
-      }
       return (
         targetData.kind === 'train' ||
         targetData.kind === 'fine_tune' ||
-        targetData.kind === 'tune'
+        targetData.kind === 'tune' ||
+        targetData.kind === 'evaluate'
       )
     case 'tune':
       if (sourceHandle.port === 'hparams') {
@@ -199,13 +231,8 @@ export function deepEnsembleArchitectureIssue(
     if (!sourceData) continue
     if (sourceData.kind === 'model') models.add(sourceData.modelName)
     else {
-      // Walk back to model via train/fine_tune/tune
-      const modelEdge = edges.find(
-        (item) => item.target === edge.source && item.targetHandle === 'model'
-      )
-      const modelNode = nodes.find((item) => item.id === modelEdge?.source)
-      const modelData = nodeData(modelNode)
-      if (modelData?.kind === 'model') models.add(modelData.modelName)
+      const modelName = modelNameForNode(edge.source, nodes, edges)
+      if (modelName) models.add(modelName)
     }
   }
   if (models.size > 1) {

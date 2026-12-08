@@ -165,6 +165,38 @@ impl AppPaths {
         }
     }
 
+    /// Checkout or bundled root that contains `scripts/experiments`.
+    pub fn experiment_scripts_root(&self) -> Option<PathBuf> {
+        let marker = std::path::Path::new("scripts/experiments/scratch-benchmark/01_tune_matrix.sh");
+        let mut starts = vec![self.python_bundle_dir.clone()];
+        if let Ok(cwd) = std::env::current_dir() {
+            starts.push(cwd);
+        }
+        for start in starts {
+            let mut dir = start;
+            for _ in 0..8 {
+                if dir.join(marker).is_file() {
+                    return Some(dir);
+                }
+                if !dir.pop() {
+                    break;
+                }
+            }
+        }
+        None
+    }
+
+    pub fn env_bin_dir(&self) -> PathBuf {
+        #[cfg(target_os = "windows")]
+        {
+            self.env_dir.join("Scripts")
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            self.env_dir.join("bin")
+        }
+    }
+
     pub fn bootstrap_marker(&self) -> PathBuf {
         self.env_dir.join(".pe_hub_bootstrap.json")
     }
