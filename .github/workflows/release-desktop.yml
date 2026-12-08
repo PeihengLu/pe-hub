@@ -20,16 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Windows and Intel macOS stay out until the app is ready to test there.
         include:
           - platform: macos-latest
             target: aarch64-apple-darwin
             artifact_name: pe-hub-macos-arm64
-          - platform: macos-latest
-            target: x86_64-apple-darwin
-            artifact_name: pe-hub-macos-x64
-          - platform: windows-latest
-            target: x86_64-pc-windows-msvc
-            artifact_name: pe-hub-windows-x64
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             artifact_name: pe-hub-linux-x64
@@ -105,7 +100,7 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('desktop-v{0}', github.run_number) }}
           releaseName: 'PE Hub Desktop __VERSION__'
           releaseBody: |
-            Desktop installers for **PE Hub** (macOS Apple Silicon, macOS Intel, Windows x64, and Linux x64).
+            Desktop installers for **PE Hub** (macOS Apple Silicon and Linux x64).
 
             - **First launch**: automatically creates an isolated Python 3.11 environment using the bundled `micromamba` runtime.
             - **Optional CLI (`pedb` & `peen`)**: available in the Windows installer prompt and in the in-app Setup Wizard / Desktop Settings on macOS, Windows, and Linux.

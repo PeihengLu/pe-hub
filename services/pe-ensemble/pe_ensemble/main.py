@@ -14,6 +14,7 @@ import logging
 import pandas as pd
 import torch
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile, Depends
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -792,7 +793,7 @@ async def cancel_plugin_validation_job(name: str, job_id: str):
 
 @app.post("/models/plugins/{name}/promote")
 async def promote_plugin_bundle_endpoint(name: str):
-    """Mark an active plugin as a vendor model. The directory stays in plugins/."""
+    """Move an active plugin into vendor/plugins and package a zip for submission."""
     from pe_common.plugins import PluginError
 
     from .plugins.manager import promote_plugin_bundle
@@ -803,6 +804,29 @@ async def promote_plugin_bundle_endpoint(name: str):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PluginError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/models/plugins/{name}/vendor-package")
+async def download_vendor_package(name: str):
+    """Download the zip written by Make vendor. No GitHub CLI is required."""
+    from pe_common.plugins import PluginError
+
+    from .plugins.manager import vendor_package_path
+
+    try:
+        path = await asyncio.to_thread(vendor_package_path, name)
+    except PluginError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Vendor package not found. Use Make vendor before downloading.",
+        )
+    return FileResponse(
+        path,
+        media_type="application/zip",
+        filename=path.name,
+    )
 
 
 @app.post("/models/plugins/{name}/activate")

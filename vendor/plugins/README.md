@@ -8,4 +8,4 @@ Move an active local plugin here with **Make vendor** on Add Model, or:
 peen plugins promote <name>
 ```
 
-Commit the resulting `vendor/plugins/<name>/` directory in a pull request.
+That writes `vendor/plugins/<name>/` and a zip at `vendor/plugins/_packages/<name>-vendor-plugin.zip`. Unzip the archive at the repository root, or attach it to the GitHub submission page the app opens. The website accepts the zip, so the `gh` command is not required. In a repository checkout you can also commit the directory in a pull request.

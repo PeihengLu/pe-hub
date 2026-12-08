@@ -30,9 +30,10 @@ export default function AddModelInstructions() {
             button or <code className="text-xs bg-surface-raised px-1 rounded">peen plugins promote &lt;name&gt;</code>.
             That moves the bundle from{' '}
             <code className="text-xs bg-surface-raised px-1 rounded">plugins/</code> to{' '}
-            <code className="text-xs bg-surface-raised px-1 rounded">vendor/plugins/</code>. Commit the new
-            directory in a pull request. <code className="text-xs bg-surface-raised px-1 rounded">plugins/</code>{' '}
-            stays the local workspace.
+            <code className="text-xs bg-surface-raised px-1 rounded">vendor/plugins/</code> and writes a zip.
+            Download the zip and attach it on the GitHub submission page. The website accepts the file, so the{' '}
+            <code className="text-xs bg-surface-raised px-1 rounded">gh</code> command is not required. In a
+            repository checkout you can also commit the directory.
           </li>
         </ol>
 

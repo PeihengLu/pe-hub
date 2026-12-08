@@ -305,6 +305,8 @@ export function desktopMirrorPlugin() {
         MODEL_ROOT: layout.vendorModelsDir,
         WEIGHTS_ROOT: layout.weightsDir,
         EXPERIMENTS_ROOT: layout.experimentsDir,
+        PLUGINS_ROOT: path.join(layout.appData, 'plugins'),
+        VENDOR_PLUGINS_ROOT: path.join(layout.appData, 'vendor', 'plugins'),
         PYTHON: layout.python,
         PATH: pathValue,
       },

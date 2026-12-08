@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -317,6 +318,15 @@ def test_promote_moves_active_plugin_to_vendor_plugins(
     assert result["distribution"] == "vendor"
     assert result["directory"] == str(shipped)
     assert result["already_vendor"] is False
+    assert result["package_filename"] == "local_model-vendor-plugin.zip"
+    assert result["submission_url"].startswith(
+        "https://github.com/PeihengLu/pe-hub/issues/new?"
+    )
+    package = shipped.parent / "_packages" / "local_model-vendor-plugin.zip"
+    assert Path(result["package_path"]) == package
+    assert package.is_file()
+    with zipfile.ZipFile(package) as archive:
+        assert "vendor/plugins/local_model/manifest.yaml" in archive.namelist()
     assert not plugin_dir.exists()
     assert shipped.is_dir()
     assert load_manifest(shipped).distribution == "vendor"
@@ -330,6 +340,27 @@ def test_promote_moves_active_plugin_to_vendor_plugins(
     with pytest.raises(PluginError, match="vendor model"):
         delete_plugin_bundle("local_model")
     assert shipped.is_dir()
+
+
+def test_promote_outside_a_git_checkout_packages_a_zip(
+    plugins_root: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    from pe_ensemble.plugins import manager as plugin_manager
+    from pe_ensemble.plugins.manager import promote_plugin_bundle
+
+    _write_local_plugin(plugins_root / "local_model", status="active")
+    monkeypatch.setattr(plugin_manager, "PROJECT_ROOT", tmp_path / "app-data")
+    monkeypatch.setattr(plugin_manager, "reload_active_plugins", lambda: ["local_model"])
+    monkeypatch.setattr(
+        plugin_manager,
+        "notify_pe_db_plugin_reload",
+        lambda: {"loaded": [], "count": 0},
+    )
+
+    result = promote_plugin_bundle("local_model")
+    assert result["git_checkout"] is False
+    assert "gh command is not required" in result["message"]
+    assert "github.com/PeihengLu/pe-hub/issues/new" in result["submission_url"]
 
 
 def test_notify_pe_db_plugin_reload_handles_error(monkeypatch: pytest.MonkeyPatch):

@@ -533,7 +533,7 @@ def _add_plugins_parser(sub: argparse._SubParsersAction) -> None:
     plugins_sub = parser.add_subparsers(dest="plugins_command", required=True)
     promote = plugins_sub.add_parser(
         "promote",
-        help="Move an active plugin from plugins/ to vendor/plugins/",
+        help="Move an active plugin to vendor/plugins and package a submission zip",
     )
     promote.add_argument("name", help="Plugin directory name")
     promote.set_defaults(func=cmd_plugins_promote)

@@ -550,6 +550,10 @@ export interface PluginPromoteResponse {
   directory: string
   already_vendor: boolean
   message: string
+  package_path?: string
+  package_filename?: string
+  submission_url?: string
+  git_checkout?: boolean
   ensemble_loaded?: string[]
   pe_db_reload?: Record<string, unknown>
 }
@@ -744,6 +748,11 @@ export const api = {
     apiClient.post<PluginActivateResponse>(`/models/plugins/${encodeURIComponent(name)}/activate`),
   promotePlugin: (name: string) =>
     apiClient.post<PluginPromoteResponse>(`/models/plugins/${encodeURIComponent(name)}/promote`),
+
+  downloadVendorPackage: (name: string) =>
+    apiClient.get<Blob>(`/models/plugins/${encodeURIComponent(name)}/vendor-package`, {
+      responseType: 'blob',
+    }),
   deletePlugin: (name: string) =>
     apiClient.delete<PluginDeleteResponse>(`/models/plugins/${encodeURIComponent(name)}`),
 }

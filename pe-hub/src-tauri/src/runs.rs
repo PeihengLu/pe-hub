@@ -184,6 +184,8 @@ pub fn start_local_run(
     cmd.env("MODEL_ROOT", &paths.vendor_models_dir);
     cmd.env("WEIGHTS_ROOT", &paths.weights_dir);
     cmd.env("EXPERIMENTS_ROOT", &paths.experiments_dir);
+    cmd.env("PLUGINS_ROOT", paths.plugins_dir());
+    cmd.env("VENDOR_PLUGINS_ROOT", paths.vendor_plugins_dir());
     cmd.env("PYTHON", &python);
     cmd.env("PATH", prepend_path(&paths.env_bin_dir()));
     cmd.stdin(Stdio::null())

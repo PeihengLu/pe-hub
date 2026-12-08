@@ -186,6 +186,14 @@ impl AppPaths {
         None
     }
 
+    pub fn plugins_dir(&self) -> PathBuf {
+        self.app_data_dir.join("plugins")
+    }
+
+    pub fn vendor_plugins_dir(&self) -> PathBuf {
+        self.app_data_dir.join("vendor").join("plugins")
+    }
+
     pub fn env_bin_dir(&self) -> PathBuf {
         #[cfg(target_os = "windows")]
         {
