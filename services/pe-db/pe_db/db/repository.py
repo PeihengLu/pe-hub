@@ -11,7 +11,9 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..config import get_settings
+from ..format_registry import convert_standardized
 from ..loaders import PEDataLoader
+from ..pipeline.pegrna_design import is_schema_format
 from ..utils.json_utils import dataframe_to_json_records
 from pe_common.data_utils import (
     TARGET_UID_COLUMN,
@@ -428,12 +430,28 @@ class CatalogRepository:
 
             pending.append((descriptor, data, filtered))
 
+        if pending and not summary_only and target_format == "pegrna":
+            # Fill spacer / scaffold / RTT / PBS per datasheet before a merge.
+            # The merged descriptor has no scaffold of its own.
+            filled_pending: list[tuple[dict[str, Any], pd.DataFrame, pd.DataFrame]] = []
+            for descriptor, data, filtered in pending:
+                filled = convert_standardized(
+                    filtered,
+                    "pegrna",
+                    study=descriptor["study"],
+                    dataset=descriptor["dataset"],
+                    cell_line=descriptor["cell_line"],
+                    pe_system=descriptor["pe_system"],
+                )
+                filled_pending.append((descriptor, data, filled))
+            pending = filled_pending
+
         if merge_groups and pending:
             # Convert each datasheet via the per-sheet formatted cache, then concat
             # in the same order as the standardized merge. Avoids re-running
             # expensive model-format conversion on every merged export.
             converted_merged: Optional[pd.DataFrame] = None
-            if not summary_only and target_format != "std":
+            if not summary_only and not is_schema_format(target_format):
                 assert converter is not None
                 converted_merged = _convert_pending_sheets_via_formatted_cache(
                     converter,
@@ -462,8 +480,15 @@ class CatalogRepository:
                 if summary_only:
                     num_records = int(len(split_std))
                     converted = None
-                elif target_format == "std":
-                    converted = split_std.copy()
+                elif is_schema_format(target_format):
+                    converted = convert_standardized(
+                        split_std,
+                        target_format,
+                        study=merged_descriptor["study"],
+                        dataset=merged_descriptor["dataset"],
+                        cell_line=merged_descriptor["cell_line"],
+                        pe_system=merged_descriptor["pe_system"],
+                    )
                     converted = _attach_split_metadata(converted, split_std)
                     num_records = int(len(converted))
                 else:
@@ -503,8 +528,15 @@ class CatalogRepository:
                     if summary_only:
                         num_records = int(len(split_std))
                         converted = None
-                    elif target_format == "std":
-                        converted = split_std.copy()
+                    elif is_schema_format(target_format):
+                        converted = convert_standardized(
+                            split_std,
+                            target_format,
+                            study=descriptor["study"],
+                            dataset=descriptor["dataset"],
+                            cell_line=descriptor["cell_line"],
+                            pe_system=descriptor["pe_system"],
+                        )
                         converted = _attach_split_metadata(converted, split_std)
                         num_records = int(len(converted))
                     else:

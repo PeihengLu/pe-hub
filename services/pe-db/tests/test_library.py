@@ -19,6 +19,8 @@ from pe_db.library import (
 def test_list_output_formats_includes_builtins():
     formats = list_output_formats()
     assert "std" in formats
+    assert "genomic" in formats
+    assert "pegrna" in formats
     assert "deepprime" in formats
     assert "oped" in formats
 

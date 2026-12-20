@@ -213,6 +213,36 @@ def build_scaffold_assignments(data_root: Optional[Path] = None) -> list[Datashe
     return rows
 
 
+_SCAFFOLD_SEQUENCE_LOOKUP: Optional[dict[tuple[str, str, str, str], str]] = None
+
+
+def scaffold_sequence_for_datasheet(
+    study: str,
+    dataset: str,
+    cell_line: str,
+    pe_system: str,
+) -> Optional[str]:
+    """DNA-alphabet scaffold sequence for one datasheet, or None if unknown."""
+    from .scaffolds import get_scaffold
+
+    global _SCAFFOLD_SEQUENCE_LOOKUP
+    if not all(str(value or "").strip() for value in (study, dataset, cell_line, pe_system)):
+        return None
+    if _SCAFFOLD_SEQUENCE_LOOKUP is None:
+        lookup = _scaffold_assignment_lookup(build_scaffold_assignments())
+        _SCAFFOLD_SEQUENCE_LOOKUP = {
+            key: get_scaffold(scaffold_id).sequence
+            for key, scaffold_id in lookup.items()
+        }
+    key = (
+        _normalize_study_key(study),
+        _normalize_dataset_name(dataset),
+        _normalize_datasheet_field(cell_line),
+        _normalize_datasheet_field(pe_system),
+    )
+    return _SCAFFOLD_SEQUENCE_LOOKUP.get(key)
+
+
 def _scaffold_assignment_lookup(
     assignments: list[DatasheetScaffoldAssignment],
 ) -> dict[tuple[str, str, str, str], int]:

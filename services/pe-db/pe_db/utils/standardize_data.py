@@ -13,6 +13,7 @@ from ..pipeline.schema import (
     _coerce_original_fold,
     _drop_unmeasured_efficiency_rows,
     endo_standard_columns,
+    pegrna_design_columns,
     standard_pe_data_columns,
 )
 from ..pipeline.endo import ENDO_SPACER_OFFSET
@@ -44,5 +45,6 @@ __all__ = [
     "_optiprime_homology_end",
     "_optiprime_rha_bounds",
     "endo_standard_columns",
+    "pegrna_design_columns",
     "standard_pe_data_columns",
 ]

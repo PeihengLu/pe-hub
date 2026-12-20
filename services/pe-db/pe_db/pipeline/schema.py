@@ -48,6 +48,20 @@ endo_standard_columns = [
     "endo_locus_id",
 ]
 
+# PegRNA as designed, DNA alphabet (T, not U), beside the target-window columns.
+# ``spacer_rna`` may differ from ``wt_sequence[protospacer_location_l:protospacer_location_r]``.
+# Model converters (deepprime, oped, pridict, optiprime) must keep slicing that
+# protospacer. They must not read these columns.
+pegrna_design_columns = [
+    "spacer_rna",
+    "scaffold",
+    "rtt",
+    "pbs",
+    "mismatch",
+    "design_id",
+    "locus_id",
+]
+
 def _empty_endo_coordinate_frame(index: pd.Index) -> pd.DataFrame:
     """Return nullable endogenous coordinate columns for ``index``."""
     n = len(index)

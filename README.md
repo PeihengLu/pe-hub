@@ -467,6 +467,8 @@ Each datasheet is identified by `{cell_line}-{pe_system}` under the dataset (e.g
 
 Contributed edit-level tables should use the shared standardized columns (parquet or CSV). All geometry positions are **0-based, half-open** `[left, right)` within `wt_sequence` / `mut_sequence` (sequences may be padded with `N` so WT and Mut share length).
 
+`pedb filter` projects this stored table into one of three schemas. `--format std` returns the columns below and nothing else. The pegRNA spacer is the protospacer slice. Model converters (`deepprime`, `oped`, `pridict`, `optiprime`) read this schema and keep that slice; a mismatched guide is not substituted into their inputs.
+
 | Column                                     | Type  | Description                                              |
 | ------------------------------------------ | ----- | -------------------------------------------------------- |
 | `group_id`                               | int   | Identifier for a unique protospacer within the datasheet |
@@ -487,7 +489,7 @@ Contributed edit-level tables should use the shared standardized columns (parque
 
 If `target_context` is `endogenous` (edits measured at native chromosomal locations), the standardized row is still a **full PE-core record**: wild-type / mutant sequences, edit flags, and all geometry columns. Sequences sit on a **200 bp target-strand genomic window** with the 20-nt protospacer at offset 90 (90 bp of 5' context + spacer + 90 bp of 3' context), so later conversion can crop DeepPrime's 74-mer, OPED's 47-mer, or PRIDICT's author frame without inventing 3' DNA.
 
-Also include these coordinate columns. Values may be null when a field is unknown; the columns themselves should still be present.
+Also include these coordinate columns. Values may be null when a field is unknown; the columns themselves should still be present. `pedb filter --format genomic` returns the PE-core columns plus this table. `--format std` does not.
 
 | Column                        | Type | Description                                                                       |
 | ----------------------------- | ---- | --------------------------------------------------------------------------------- |
@@ -502,6 +504,24 @@ Also include these coordinate columns. Values may be null when a field is unknow
 Gene / chromatin / expression annotations are **not** stored here; they can be recovered later from coordinates plus cell-line context. Cached 200 bp `reference_window` strings live in the study loci JSON under `datasets/raw/` and are applied at standardize time (see `retrieve_endo_genomic_loci.py`). Rows without a cached window keep their author PE-core sequences.
 
 Partial sheets (`pridict1/endogenous`, `pridict2/trip-analysis`) still lack recoverable WT/Mut sequences, so they stay filter-only until those designs can be reconstructed.
+
+### pegRNA design
+
+Some guides do not copy the genomic protospacer. Fei 2025 mpegRNA is the case: the same locus and the same 3′ extension, with a mismatch in the spacer. That spacer is stored explicitly. It is not recovered by slicing `wt_sequence`.
+
+`pedb filter --format pegrna` returns the PE-core columns plus the columns below. Sequences are DNA alphabet (`T`, not `U`). `spacer_rna` may differ from `wt_sequence[protospacer_location_l:protospacer_location_r]`. When a study did not deposit a separate spacer, `spacer_rna` is that slice. RTT is the reverse complement of `mut_sequence[rtt_location_l:rtt_location_r]`. PBS is the reverse complement of `wt_sequence[pbs_location_l:pbs_location_r]`.
+
+| Column | Type | Description |
+| --- | --- | --- |
+| `spacer_rna` | str | Spacer as designed. May differ from the protospacer slice |
+| `scaffold` | str | Scaffold sequence for the datasheet |
+| `rtt` | str | RTT, 5′→3′, as in the pegRNA |
+| `pbs` | str | PBS, 5′→3′, as in the pegRNA |
+| `mismatch` | str | Study label such as `ST` or `N6`. Empty when the study has none |
+| `design_id` | str | Design label when the study has one. Empty otherwise |
+| `locus_id` | str | Locus shared by matched designs. Empty otherwise |
+
+This is the on-target guide. It is not an off-target site library.
 
 ## Citation
 

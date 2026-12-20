@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from pe_db.studies.fei import _to_deepprime_wide_row
+from pe_db.studies.fei import _fei_design_metadata, _to_deepprime_wide_row
 
 
 def test_to_deepprime_wide_row_keeps_genomic_target_and_rna_guide():
@@ -74,3 +74,37 @@ def test_to_deepprime_wide_row_st_guide_matches_genomic():
     assert out["Guide sequence ((G/g)N19)"] == spacer
     assert out["spacer_rna"] == out["spacer_genomic"]
     assert out["mismatch"] == "ST"
+
+
+def test_fei_design_metadata_keeps_mismatched_spacer_in_source_order():
+    genomic = "GGCCCAGACTGAGCACGTGA"
+    designed = "GGCCCCGACTGAGCACGTGA"
+    rows = pd.DataFrame(
+        [
+            {
+                "spacer_rna": designed,
+                "mismatch": "N6",
+                "design_id": "HEK3_1_T_to_A_N6",
+                "locus_id": "HEK3_1_T_to_A",
+                "editing_efficiency": 13.4,
+            },
+            {
+                "spacer_rna": genomic,
+                "mismatch": "ST",
+                "design_id": "HEK3_1_T_to_A_ST",
+                "locus_id": "HEK3_1_T_to_A",
+                "editing_efficiency": 8.0,
+            },
+            {
+                "spacer_rna": designed,
+                "mismatch": "N7",
+                "design_id": "HEK3_1_T_to_A_N7",
+                "locus_id": "HEK3_1_T_to_A",
+                "editing_efficiency": float("nan"),
+            },
+        ]
+    )
+    meta = _fei_design_metadata(rows)
+    assert meta["spacer_rna"].tolist() == [designed, genomic]
+    assert meta["mismatch"].tolist() == ["N6", "ST"]
+    assert meta["design_id"].tolist() == ["HEK3_1_T_to_A_N6", "HEK3_1_T_to_A_ST"]

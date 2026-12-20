@@ -10,6 +10,7 @@ import pandas as pd
 from pe_common.constants import DATA_ROOT
 
 from .format_registry import convert_standardized, known_model_formats
+from .pipeline.pegrna_design import is_schema_format
 from .formatted_cache import load_formatted_cache, save_formatted_cache
 from .pipeline.run import export_original_data, standardize_pe_data
 from .formats.common import is_standardized_dataframe
@@ -73,7 +74,7 @@ class DataConverter:
         else:
             df = source.copy()
 
-        if target_format != "std" and not is_standardized_dataframe(df):
+        if not is_schema_format(target_format) and not is_standardized_dataframe(df):
             raise ValueError("Input dataframe is not in standardized schema.")
 
         converted = convert_standardized(
@@ -107,8 +108,16 @@ class DataConverter:
         target_format: str,
         progress_callback: Optional[ProgressCallback] = None,
     ) -> pd.DataFrame:
-        if target_format == "std":
-            return source.copy()
+        if is_schema_format(target_format):
+            return convert_standardized(
+                source,
+                target_format,
+                study=study,
+                dataset=dataset,
+                cell_line=cell_line,
+                pe_system=pe_system,
+                progress_callback=progress_callback,
+            )
         if target_format not in known_model_formats():
             raise ValueError(f"Unsupported target format: {target_format}")
 

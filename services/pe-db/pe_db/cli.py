@@ -65,7 +65,12 @@ def _payload_to_dataframe(payload: dict[str, Any]) -> pd.DataFrame:
 
 def _build_filter_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser("filter", help="Filter catalog and/or export model-format data")
-    parser.add_argument("--format", dest="format_", default=None, help="Output format (deepprime, oped, std, …)")
+    parser.add_argument(
+        "--format",
+        dest="format_",
+        default=None,
+        help="Output format: std, genomic, pegrna, or a model format (deepprime, oped, …)",
+    )
     add_split_arguments(parser)
     parser.add_argument("--summary-only", action="store_true")
     add_filter_arguments(parser)

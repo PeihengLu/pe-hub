@@ -157,8 +157,8 @@ async def filter_data(
         alias="format",
         description=(
             "Output format. When unset, returns matching datasheets as usual. "
-            "When set, returns standardizable datasets' data converted from the "
-            "standardized schema into the requested model format."
+            "When set, returns a PE-core schema (std, genomic, pegrna) or a "
+            "model format converted from the standardized schema."
         ),
     ),
     summary_only: bool = Query(
@@ -258,7 +258,11 @@ async def health_check():
 
 class ConvertRecordsRequest(BaseModel):
     records: list[dict[str, Any]] = Field(default_factory=list)
-    format: str = Field(..., min_length=1, description="Target model format or 'std'")
+    format: str = Field(
+        ...,
+        min_length=1,
+        description="Model format, or a PE-core schema: std, genomic, pegrna",
+    )
 
 
 @app.post("/api/convert")

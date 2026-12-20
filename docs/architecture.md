@@ -72,7 +72,7 @@ Three stages run on PE-DB startup via `initialize_database()`
 
 Things worth knowing about this pipeline:
 
-- **The standardized schema is the contract.** All geometry columns
+- **The standardized schema is the contract.** `pedb filter --format std` is the target window and edit geometry only. `--format genomic` adds `endo_*`. `--format pegrna` adds the designed spacer, scaffold, RTT, and PBS (`spacer_rna` may differ from the protospacer slice). Model converters keep slicing the protospacer. All geometry columns
   (`protospacer_location_l/r`, `pbs_location_*`, `rtt_location_*`,
   `lha_location_*`, `rha_location_*`) are 0-based half-open `[left, right)`
   offsets into `wt_sequence` / `mut_sequence`. WT and Mut are padded with `N` so

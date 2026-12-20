@@ -5,10 +5,12 @@ from typing import Callable, Optional
 
 import pandas as pd
 
+from .formats.common import is_standardized_dataframe
 from .formats.deepprime import standardized_to_deepprime_dataframe
 from .formats.oped import standardized_to_oped_dataframe
 from .formats.optiprime import standardized_to_optiprime_dataframe
 from .formats.pridict import standardized_to_pridict_dataframe
+from .pipeline.pegrna_design import SCHEMA_FORMATS, is_schema_format, project_pe_core_format
 
 ProgressCallback = Callable[[str], None]
 FormatConverter = Callable[..., pd.DataFrame]
@@ -49,8 +51,12 @@ def known_model_formats() -> frozenset[str]:
 
 
 def known_output_formats() -> frozenset[str]:
-    """All valid ``format`` values for export APIs, including ``std``."""
-    return frozenset({"std", *_FORMAT_CONVERTERS.keys()})
+    """All valid ``format`` values for export APIs.
+
+    Schema formats (``std``, ``genomic``, ``pegrna``) are projections of the
+    standardized frame. The other names are model converters.
+    """
+    return frozenset({*SCHEMA_FORMATS, *_FORMAT_CONVERTERS.keys()})
 
 
 def validate_output_format(name: str) -> str:
@@ -74,8 +80,26 @@ def convert_standardized(
 ) -> pd.DataFrame:
     """Convert a standardized dataframe to a registered model format."""
     key = validate_output_format(target_format)
-    if key == "std":
-        return df.copy()
+    if is_schema_format(key):
+        if key != "std" and not is_standardized_dataframe(df):
+            raise ValueError("Input dataframe is not in standardized schema.")
+        if key == "std" and not is_standardized_dataframe(df):
+            # Filter-only partial sheets are not a PE-core geometry frame.
+            # Keep the original-schema columns they do have.
+            from .pipeline.schema import standard_pe_data_columns
+
+            columns = [column for column in standard_pe_data_columns if column in df.columns]
+            if columns:
+                return df.loc[:, columns].copy()
+            return df.copy()
+        return project_pe_core_format(
+            df,
+            key,
+            study=study,
+            dataset=dataset,
+            cell_line=cell_line,
+            pe_system=pe_system,
+        )
     converter = get_format_converter(key)
     # OptiPrime (and future context-aware formats) take study/assay kwargs;
     # other converters ignore unexpected keywords via **kwargs or signature.

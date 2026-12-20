@@ -10,7 +10,8 @@ import pandas as pd
 from pe_common.constants import DATA_ROOT
 
 from ..catalog.records import DatasheetScaffoldAssignment
-from ..catalog.scaffolds import SCAFFOLD_ID_CONVENTIONAL
+from ..catalog.scaffolds import SCAFFOLD_CONVENTIONAL, SCAFFOLD_ID_CONVENTIONAL
+from ..pipeline.pegrna_design import _as_dna, materialize_pegrna_design_columns
 from ..pipeline.endo import expand_endogenous_frame, load_loci_json
 from ..pipeline.names import _normalize_name
 from ..pipeline.registry import StudyPipeline, register_study
@@ -86,6 +87,45 @@ def _export_fei_pe2_endogenous_datasheets() -> None:
     logger.info("Saved Fei datasheet: %s (%s rows)", output_path, len(export_df))
 
 
+def _fei_design_metadata(data: pd.DataFrame) -> pd.DataFrame:
+    """Design columns that survive DeepPE prepare, in the rows prepare keeps.
+
+    ``_prepare_deeppe_export_df`` drops unlabeled efficiency rows and rebuilds
+    a frame without the experimental spacer. This table is aligned to the rows
+    that remain, in the same order.
+    """
+    required = ("spacer_rna", "mismatch", "design_id", "locus_id", "editing_efficiency")
+    missing = [column for column in required if column not in data.columns]
+    if missing:
+        raise ValueError(f"Fei export missing design columns: {missing}")
+    efficiency = pd.to_numeric(data["editing_efficiency"], errors="coerce")
+    kept = data.loc[efficiency.notna()]
+    spacer = [_as_dna(value) for value in kept["spacer_rna"].tolist()]
+    if any(not value for value in spacer):
+        raise ValueError("Fei export has an empty spacer_rna")
+    return pd.DataFrame(
+        {
+            "spacer_rna": spacer,
+            "mismatch": [str(value).strip() for value in kept["mismatch"].tolist()],
+            "design_id": [str(value).strip() for value in kept["design_id"].tolist()],
+            "locus_id": [str(value).strip() for value in kept["locus_id"].tolist()],
+        }
+    )
+
+
+def _bind_fei_design_columns(output_df: pd.DataFrame, meta: pd.DataFrame) -> pd.DataFrame:
+    """Write the experimental spacer beside the genomic protospacer."""
+    if len(output_df) != len(meta):
+        raise ValueError(
+            "Fei design columns do not align with standardized rows "
+            f"({len(meta)} design rows, {len(output_df)} standardized rows)"
+        )
+    out = output_df.reset_index(drop=True).copy()
+    for column in ("spacer_rna", "mismatch", "design_id", "locus_id"):
+        out[column] = meta[column].to_numpy()
+    return out
+
+
 def _load_fei_genomic_loci() -> dict:
     if not _GENOMIC_LOCI.exists():
         raise FileNotFoundError(
@@ -103,7 +143,9 @@ def _standardize_fei_pe2_endo(
     """Standardize Fei PE2 via DeepPE prepare → DeepPrime layout, then 200 bp expand.
 
     ``group_id`` comes from genomic ``wt_sequence[4:24]``, so ST and mpegRNA rows
-    that share a locus stay together for splits and leakage checks.
+    that share a locus stay together for splits and leakage checks. The
+    experimental spacer is stored in ``spacer_rna`` and is not written into
+    ``wt_sequence``.
     """
     dataset = _normalize_name(dataset)
     cell_line = _normalize_name(cell_line)
@@ -125,16 +167,7 @@ def _standardize_fei_pe2_endo(
                 f"(tried {[str(p) for p in candidates]})"
             )
 
-    locus_ids = (
-        data["locus_id"].astype(str).tolist()
-        if "locus_id" in data.columns
-        else None
-    )
-    design_ids = (
-        data["design_id"].astype(str).tolist()
-        if "design_id" in data.columns
-        else None
-    )
+    meta = _fei_design_metadata(data)
     prepared = _prepare_deeppe_export_df(data)
     _standardize_deepprime_ontarget(
         prepared,
@@ -151,14 +184,9 @@ def _standardize_fei_pe2_endo(
         / f"{cell_line}-{pe_system}.parquet"
     )
     output_df = pd.read_parquet(output_path).reset_index(drop=True)
-    if locus_ids is None or len(locus_ids) != len(output_df):
-        logger.warning(
-            "Fei endogenous expand skipped: locus_id alignment missing or length "
-            "mismatch (%s vs %s)",
-            None if locus_ids is None else len(locus_ids),
-            len(output_df),
-        )
-        return
+    output_df = _bind_fei_design_columns(output_df, meta)
+    locus_ids = meta["locus_id"].tolist()
+    design_ids = meta["design_id"].tolist()
 
     loci_payload = _load_fei_genomic_loci()
     loci = loci_payload.get("loci", {})
@@ -203,6 +231,10 @@ def _standardize_fei_pe2_endo(
         pd.Series(windows, index=output_df.index, dtype="string"),
         spacer_offset=_ENDO_SPACER_OFFSET,
         context_bp=_ENDO_CONTEXT_BP,
+    )
+    output_df = materialize_pegrna_design_columns(
+        output_df,
+        scaffold_sequence=SCAFFOLD_CONVENTIONAL,
     )
     output_df.to_parquet(output_path, index=False)
     logger.info(
