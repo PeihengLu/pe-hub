@@ -1,0 +1,26 @@
+name: deepprime
+version: 1.0.0
+display_name: "DeepPrime"
+authors: ["Hyongbum Henry Kim Lab"]
+description: "CNN model for PE efficiency prediction"
+
+format:
+  module: convert.py
+  entrypoint: convert
+  label_column: Efficiency
+
+model:
+  module: wrapper.py
+  class: DeepPrimeModelWrapper
+  type: neural_network
+  pe_db_format: deepprime
+  weight_format: deepprime_ensemble
+  hyperparameters:
+    - name: hidden_size
+      type: int
+      default: 128
+    - name: num_layers
+      type: int
+      default: 1
+
+distribution: vendor

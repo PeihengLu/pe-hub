@@ -23,3 +23,35 @@ body {
     @apply bg-surface-raised border-line text-ink placeholder:text-ink-faint;
   }
 }
+
+.pipeline-canvas .react-flow__controls {
+  overflow: visible;
+}
+
+.pipeline-canvas .react-flow__controls-button[data-label] {
+  position: relative;
+}
+
+.pipeline-canvas .react-flow__controls-button[data-label]::after {
+  content: attr(data-label);
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  z-index: 20;
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #2a1a1c;
+  color: #f5efe4;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 80ms ease;
+}
+
+.pipeline-canvas .react-flow__controls-button[data-label]:hover::after,
+.pipeline-canvas .react-flow__controls-button[data-label]:focus-visible::after {
+  opacity: 1;
+}

@@ -8,6 +8,7 @@ import pandas as pd
 
 from pe_common.constants import DATA_ROOT
 
+from ..catalog.records import target_context_has_coordinates
 from ..catalog.studies import get_dataset_record
 from .names import _normalize_name
 from .registry import get_pipeline, get_standardizer, iter_pipelines
@@ -232,7 +233,7 @@ def standardize_pe_data(
     result = pd.read_parquet(output_path)
     needs_rewrite = False
     record = get_dataset_record(study, dataset)
-    if record is not None and record.target_context == "endogenous":
+    if record is not None and target_context_has_coordinates(record.target_context):
         missing = any(column not in result.columns for column in endo_standard_columns)
         obsolete = any(
             column.startswith("endo_") and column not in endo_standard_columns

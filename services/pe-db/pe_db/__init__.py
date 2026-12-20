@@ -24,11 +24,13 @@ from pe_db.library import (
     run_seed,
     run_standardize,
 )
+from pe_db.utils.deepspcas9 import fill_missing_spcas9_scores
 
 __all__ = [
     "PeDbLibraryError",
     "catalog_statistics",
     "ensure_plugins_loaded",
+    "fill_missing_spcas9_scores",
     "filter_data",
     "filter_from_params",
     "list_datasheets",

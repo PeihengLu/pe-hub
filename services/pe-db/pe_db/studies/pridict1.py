@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Optional
+from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -23,21 +23,12 @@ from ..catalog.scaffolds import (
 )
 from ..catalog.studies import get_dataset_record
 from ..config import get_settings
-from ..pipeline.endo import (
-    endo_coordinate_frame_from_loci,
-    expand_endogenous_frame,
-    load_pridict1_library2_genomic_loci,
-    reference_windows_for_keys,
-)
 from ..pipeline.names import _normalize_name
 from ..pipeline.registry import StudyPipeline, register_study
 from ..pipeline.schema import (
-    _attach_endo_coordinate_columns,
     _build_standardized_output_df,
-    _coerce_original_fold,
     _shift_coords_after_wt_mut_align,
     _write_partial_standardized_output,
-    endo_standard_columns,
 )
 from ..utils.deepspcas9 import fill_missing_spcas9_scores
 
@@ -248,23 +239,6 @@ def _export_pridict1_endogenous_datasheets() -> None:
         )
 
 
-def _load_pridict1_library2_genomic_loci() -> dict[str, Any]:
-    """Load hg38/mm39 anchors for PRIDICT1 library2-invivo Names."""
-    return load_pridict1_library2_genomic_loci()
-
-
-def _pridict1_library2_endo_coordinates(
-    names: pd.Series,
-    genes: pd.Series,
-) -> pd.DataFrame:
-    """Map PRIDICT1 library2-invivo Name values to curated genomic coordinates."""
-    return endo_coordinate_frame_from_loci(
-        names.astype(str),
-        _load_pridict1_library2_genomic_loci().get("loci", {}),
-        source="pridict1_library2_genomic_loci.json",
-        fallback_locus_id=genes.astype(str),
-    )
-
 def _standardize_pridict1(
         data: Optional[pd.DataFrame], cell_line: str, pe_system: str, dataset: str) -> None:
     """
@@ -411,16 +385,6 @@ def _standardize_pridict1(
         spcas9_score, editing_efficiency)
 
     output_df = _attach_pridict_outcome_distribution(output_df, df)
-
-    if dataset == "library2_invivo" and {"Name", "Gene"}.issubset(df.columns):
-        output_df = _attach_endo_coordinate_columns(
-            output_df,
-            _pridict1_library2_endo_coordinates(df["Name"], df["Gene"]),
-        )
-        loci = _load_pridict1_library2_genomic_loci().get("loci", {})
-        windows = reference_windows_for_keys(loci, df["Name"].astype(str))
-        windows.index = output_df.index
-        output_df = expand_endogenous_frame(output_df, windows)
 
     output_path = DATA_ROOT / 'standardized' / 'pridict1' / dataset / f"{output_name}"
     output_path.parent.mkdir(parents=True, exist_ok=True)

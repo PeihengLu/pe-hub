@@ -35,6 +35,31 @@ class DesignRequest(BaseModel):
         ge=1,
         description="Return at most this many ranked designs (None = all)",
     )
+    # Optional PE-Hub canonical assay context forwarded to context-aware
+    # model converters (e.g. OptiPrime translates these at its plugin boundary).
+    cell_line: Optional[str] = None
+    pe_system: Optional[str] = None
+    scaffold_name: Optional[str] = None
+    cas9_variant: Optional[str] = None
+    pam_variant: Optional[str] = None
+    peg_motif: Optional[str] = None
+    harvest_time_hours: Optional[float] = Field(default=None, gt=0)
+    linker: Optional[str] = None
+
+    def assay_context(self) -> Optional[Dict[str, Any]]:
+        """Return non-None PE-Hub canonical assay fields, or None if unset."""
+        raw = {
+            "cell_line": self.cell_line,
+            "pe_system": self.pe_system,
+            "scaffold_name": self.scaffold_name,
+            "cas9_variant": self.cas9_variant,
+            "pam_variant": self.pam_variant,
+            "peg_motif": self.peg_motif,
+            "harvest_time_hours": self.harvest_time_hours,
+            "linker": self.linker,
+        }
+        out = {k: v for k, v in raw.items() if v is not None}
+        return out or None
 
     @field_validator("design_policy")
     @classmethod

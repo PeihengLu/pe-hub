@@ -81,7 +81,7 @@ def _probe_module(python_exe: Path, module_name: str) -> bool:
 
 def _ensure_app_data_dirs(app_data_dir: Path, bundle_dir: Path) -> None:
     """Create mutable workspace directories in app-data and seed vendor/models if needed."""
-    for rel in ("datasets", "weights", "jobs", "plugins", "bin"):
+    for rel in ("datasets", "weights", "jobs", "plugins", "bin", "vendor/plugins"):
         (app_data_dir / rel).mkdir(parents=True, exist_ok=True)
 
     # Seed vendor/models into app-data if bundled and not already present.

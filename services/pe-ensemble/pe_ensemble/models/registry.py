@@ -206,71 +206,11 @@ class ModelRegistry:
 model_registry = ModelRegistry()
 
 
-def _register_builtin_models() -> None:
-    from .deepprime_wrapper import DeepPrimeModelWrapper
-    from .oped_wrapper import OPEDModelWrapper
-    from .optiprime_wrapper import OptiPrimeModelWrapper
-    from .pridict2_wrapper import PRIDICT2ModelWrapper
+def _register_vendor_plugin_models() -> None:
+    from pe_common.plugins import vendor_plugins_root
+    from ..plugin_loader import load_active_plugins
 
-    def _validate_pridict2_weight(weight_id: str) -> None:
-        PRIDICT2ModelWrapper.resolve_weight_selection(weight_id)
-
-    model_registry.register(
-        ModelSpec(
-            name="deepprime",
-            wrapper_class=DeepPrimeModelWrapper,
-            display_name="DeepPrime",
-            description="CNN model for PE efficiency prediction",
-            model_type="neural_network",
-            pe_db_format="deepprime",
-            weight_format="deepprime_ensemble",
-            architecture_builder=_build_deepprime_architecture,
-            architecture_from_cli=_deepprime_architecture_from_cli,
-        )
-    )
-    model_registry.register(
-        ModelSpec(
-            name="oped",
-            wrapper_class=OPEDModelWrapper,
-            display_name="OPED",
-            description=(
-                "Optimized Prime Editor prediction model using transformer architecture"
-            ),
-            model_type="neural_network",
-            pe_db_format="oped",
-            weight_format="oped_state_dict",
-            architecture_builder=_build_oped_architecture,
-            architecture_from_cli=_oped_architecture_from_cli,
-        )
-    )
-    model_registry.register(
-        ModelSpec(
-            name="optiprime",
-            wrapper_class=OptiPrimeModelWrapper,
-            display_name="OptiPrime",
-            description=(
-                "Mechanistic ML model (ODE kinetics + HetFormer) for PE efficiency prediction"
-            ),
-            model_type="mechanistic_ml",
-            pe_db_format="optiprime",
-            weight_format="optiprime_ensemble",
-        )
-    )
-    model_registry.register(
-        ModelSpec(
-            name="pridict2",
-            wrapper_class=PRIDICT2ModelWrapper,
-            display_name="PRIDICT2",
-            description="Improved version of PRIDICT with transfer learning",
-            model_type="pssm",
-            pe_db_format="pridict2",
-            weight_format="pridict2_run",
-            architecture_builder=_build_pridict2_architecture,
-            architecture_from_cli=_pridict2_architecture_from_cli,
-            list_weight_entries=PRIDICT2ModelWrapper.list_available_weight_entries,
-            validate_weight=_validate_pridict2_weight,
-        )
-    )
+    load_active_plugins(vendor_plugins_root())
 
 
-_register_builtin_models()
+_register_vendor_plugin_models()

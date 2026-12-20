@@ -25,6 +25,7 @@ from .common import (
     _edit_length_series,
     _label_series,
     _report_progress_milestone,
+    _resolve_spcas9_series,
     _safe_float_series,
     _safe_int_series,
 )
@@ -454,7 +455,7 @@ def _enrich_pridict2_features(
     type_del = _col_as_series(source, "type_del", False).astype(bool)
     edit_pos = _safe_int_series(_col_as_series(source, "lha_location_r", 0))
 
-    out["deepcas9"] = _safe_float_series(_col_as_series(source, "spcas9_score", 0.0), default=0.0)
+    out["deepcas9"] = _resolve_spcas9_series(source, "spcas9_score")
     # Keep integer dtype: vendor sequence alignment uses Correction_Length as a repeat count.
     out["Correction_Length"] = edit_len.astype(int)
     out["PBSlength"] = (pbs_r - pbs_l).clip(lower=0).astype(float)

@@ -182,7 +182,7 @@ export const STATIC_FILTER_OPTIONS: Partial<Record<FilterAttributeKey, string[]>
   edit_type: ['sub', 'ins', 'del'],
   edit_scope: ['on_target', 'off_target'],
   experimental_method: ['in_vitro', 'in_vivo'],
-  target_context: ['endogenous', 'non_endogenous'],
+  target_context: ['native_locus', 'integrated_unmapped', 'integrated_mapped'],
   design_ruleset: ['optiprime', 'anzalone'],
 }
 

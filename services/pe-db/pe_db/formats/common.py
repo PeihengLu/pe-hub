@@ -68,6 +68,28 @@ def _safe_float_series(series: pd.Series, default: float = 0.0) -> pd.Series:
     return pd.Series(numeric, index=series.index).fillna(default).astype(float)
 
 
+def _resolve_spcas9_series(df: pd.DataFrame, column: str = "spcas9_score") -> pd.Series:
+    """Return numeric spcas9 scores, filling missing/NaN entries via DeepSpCas9."""
+    if column in df.columns:
+        raw = pd.to_numeric(df[column], errors="coerce")
+    else:
+        raw = pd.Series(float("nan"), index=df.index, dtype=float)
+    if raw.isna().any() and {"wt_sequence", "protospacer_location_l"}.issubset(df.columns):
+        from ..utils.deepspcas9 import fill_missing_spcas9_scores
+
+        tmp = pd.DataFrame(
+            {
+                "wt_sequence": df["wt_sequence"],
+                "protospacer_location_l": df["protospacer_location_l"],
+                "spcas9_score": raw,
+            },
+            index=df.index,
+        )
+        filled = fill_missing_spcas9_scores(tmp.reset_index(drop=True))
+        raw = pd.Series(filled["spcas9_score"].to_numpy(), index=df.index, dtype=float)
+    return _safe_float_series(raw, default=0.0)
+
+
 def _label_series(series: pd.Series) -> pd.Series:
     """Coerce a supervised-target column to float, keeping missing values as NaN.
 

@@ -101,6 +101,23 @@ def stage_python_bundle() -> None:
             scripts_dst / script_name,
         )
 
+    # Benchmark runners invoked by the desktop app. Layout matches the repo so
+    # the shell helpers can resolve python-env.sh and datasheet-benchmark.
+    for rel in (
+        "scripts/python-env.sh",
+        "scripts/hyperparameter/_common.sh",
+        "scripts/experiments/scratch-benchmark/01_tune_matrix.sh",
+        "scripts/experiments/scratch-benchmark/03_evaluate_matrix.sh",
+        "scripts/experiments/scratch-benchmark/_common.sh",
+        "scripts/experiments/datasheet-benchmark/run_benchmark.py",
+        "scripts/experiments/datasheet-benchmark/protocol.py",
+    ):
+        src = REPO_ROOT / rel
+        dst = BUNDLE_DIR / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Staging {rel} -> {dst}")
+        shutil.copy2(src, dst)
+
 
 def fetch_micromamba(target_triple: str) -> Path:
     if target_triple not in MICROMAMBA_URL_BY_TRIPLE:

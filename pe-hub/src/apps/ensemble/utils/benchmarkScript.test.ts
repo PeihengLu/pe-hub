@@ -34,6 +34,23 @@ describe('benchmarkScript', () => {
     expect(script).toContain('rsync -avz')
   })
 
+  it('writes benchmark results into the experiments folder when scripts live in the app', () => {
+    const script = buildBenchmarkRunScript({
+      name: 'Local Smoke',
+      modelIds: ['deepprime'],
+      conditionIds: ['deeppe-pooled'],
+      protocol: ARC_PROTOCOL,
+      mode: 'local',
+      experimentsDir: '/home/me/.local/share/pe-hub/experiments',
+      scriptsRoot: '/opt/pe-hub/bundle',
+    })
+    expect(script).toContain('export RESULTS_DIR="$EXPERIMENTS_ROOT/$RUN_ID"')
+    expect(script).toContain(
+      "'/opt/pe-hub/bundle/scripts/experiments/scratch-benchmark/01_tune_matrix.sh'"
+    )
+    expect(script).not.toContain('rsync -avz')
+  })
+
   it('builds a cluster submission script and rsync command', () => {
     const script = buildBenchmarkRunScript({
       name: 'ARC Full',

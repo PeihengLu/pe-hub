@@ -18,6 +18,8 @@ export interface BenchmarkScriptOptions {
   experimentsDir: string
   remoteHost?: string
   remoteResultsDir?: string
+  /** App bundle or repository root that contains `scripts/experiments`. */
+  scriptsRoot?: string
 }
 
 export function slugifyBenchmarkName(name: string): string {
@@ -79,18 +81,40 @@ export function buildBenchmarkRunScript(options: BenchmarkScriptOptions): string
   ]
 
   if (options.mode === 'local') {
+    const scriptsRoot = options.scriptsRoot?.trim().replace(/\/+$/, '')
+    const tune = scriptsRoot
+      ? shellQuote(`${scriptsRoot}/scripts/experiments/scratch-benchmark/01_tune_matrix.sh`)
+      : './scripts/experiments/scratch-benchmark/01_tune_matrix.sh'
+    const evaluate = scriptsRoot
+      ? shellQuote(`${scriptsRoot}/scripts/experiments/scratch-benchmark/03_evaluate_matrix.sh`)
+      : './scripts/experiments/scratch-benchmark/03_evaluate_matrix.sh'
+    const directResults = scriptsRoot
+      ? [
+          '# Results are written straight into the experiments folder.',
+          'export RESULTS_DIR="$EXPERIMENTS_ROOT/$RUN_ID"',
+          'export STATE_DIR="$EXPERIMENTS_ROOT/$RUN_ID/.state"',
+          'mkdir -p "$RESULTS_DIR" "$STATE_DIR"',
+          '',
+        ]
+      : []
+    const sync = scriptsRoot
+      ? ['# summary.csv and per-cell logs are already in "$RESULTS_DIR".', '']
+      : [
+          '# 3) Sync results into the PE Hub experiments directory',
+          `mkdir -p "$EXPERIMENTS_ROOT/$RUN_ID"`,
+          `rsync -avz "scripts/experiments/scratch-benchmark/results/$RUN_ID/" "$EXPERIMENTS_ROOT/$RUN_ID/"`,
+          '',
+        ]
     return [
       ...header,
+      ...directResults,
       '# 1) Run HPO + final train + test evaluation locally',
-      './scripts/experiments/scratch-benchmark/01_tune_matrix.sh',
+      tune,
       '',
       '# 2) Aggregate summary.csv across completed cells',
-      './scripts/experiments/scratch-benchmark/03_evaluate_matrix.sh',
+      evaluate,
       '',
-      '# 3) Sync results into the PE Hub experiments directory',
-      `mkdir -p "$EXPERIMENTS_ROOT/$RUN_ID"`,
-      `rsync -avz "scripts/experiments/scratch-benchmark/results/$RUN_ID/" "$EXPERIMENTS_ROOT/$RUN_ID/"`,
-      '',
+      ...sync,
     ].join('\n')
   }
 

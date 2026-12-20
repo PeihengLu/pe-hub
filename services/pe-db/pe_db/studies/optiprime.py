@@ -76,7 +76,7 @@ def _optiprime_build_export_frame(
     exported["pbs"] = sub[pbs_col].astype(str).str.strip()
     exported["homology_arm"] = sub[hom_col].astype(str).str.strip()
     exported["measured_pe_efficiency"] = pd.to_numeric(sub[eff_col], errors="coerce")
-    exported["deepspcas9_score"] = 0.0
+    exported["deepspcas9_score"] = np.nan
 
     wt_seqs = exported["wt_sequence"]
     mut_seqs = exported["mut_sequence"]
@@ -456,15 +456,22 @@ def _standardize_optiprime(
         rha_r=df["rha_r"],
     )
 
+    spcas9_raw = pd.to_numeric(df["deepspcas9_score"], errors="coerce")
+    # Legacy exported OptiPrime CSVs wrote placeholder 0.0 for all rows; treat
+    # an all-zero column as missing so DeepSpCas9 fills real scores.
+    if spcas9_raw.notna().any() and (spcas9_raw.dropna() == 0.0).all():
+        spcas9_raw = pd.Series(np.nan, index=df.index, dtype=float)
+
     output_df = _build_standardized_output_df(
         df["group_id"], df["type_sub"], df["type_ins"], df["type_del"], df["edit_len"],
         aligned["wt_aligned"], aligned["mut_aligned"],
         coords["protospacer_l"], coords["protospacer_r"],
         coords["pbs_l"], coords["pbs_r"], coords["rtt_l"], coords["rtt_r"],
         coords["lha_l"], coords["lha_r"], coords["rha_l"], coords["rha_r"],
-        df["deepspcas9_score"], df["measured_pe_efficiency"],
+        spcas9_raw, df["measured_pe_efficiency"],
         original_fold=None,
     )
+    output_df = fill_missing_spcas9_scores(output_df)
 
     output_path = DATA_ROOT / "standardized" / "optiprime" / dataset / output_name
     output_path.parent.mkdir(parents=True, exist_ok=True)

@@ -44,11 +44,11 @@ const BLOCKS: Array<{
   {
     title: 'Model',
     summary:
-      'Source of architecture for Train, Fine-tune, Tune, and Evaluate. Pick the model in the inspector.',
+      'Source of architecture for Train. Fine-tune and Evaluate read the model from the weights wired into them.',
     inputs: ['—'],
     outputs: ['model'],
     tips: [
-      'One Model block can fan out to several Train / Fine-tune / Evaluate nodes.',
+      'One Model block can fan out to several Train nodes.',
       'Join ensembles may mix architectures; deep ensembles must share one Model.',
     ],
   },
@@ -59,43 +59,32 @@ const BLOCKS: Array<{
     inputs: ['—'],
     outputs: ['data'],
     tips: [
-      'Mode Train data → may wire into Train, Fine-tune, or Tune.',
-      'Mode Eval data → may wire only into Evaluate (test / eval partitions).',
+      'The same block can feed Train, Fine-tune, and Evaluate. Each consumer uses the partition its split defines: training rows for Train and Fine-tune, test rows for Evaluate.',
       'When split is CV, connected Train / Fine-tune nodes grow fold-labeled weight outs.',
     ],
   },
   {
-    title: 'Tune',
-    summary:
-      'Optional Optuna HPO provider. Same required inputs as Train; its hparams out can feed Train or Fine-tune.',
-    inputs: ['model', 'data (train)'],
-    outputs: ['hparams', 'weights (if “Register best weights” is on)'],
-    tips: [
-      'Does not emit per-fold weight ports — CV is used inside the search.',
-      'Leaving Tune unwired is fine: Train uses hyperparameters set on the Train block.',
-    ],
-  },
-  {
     title: 'Train',
-    summary: 'Fits a model from scratch on the connected train Data.',
-    inputs: ['model', 'data (train)', 'hparams (optional)'],
+    summary: 'Fits a model from scratch on the training side of the connected Data split.',
+    inputs: ['model', 'data'],
     outputs: [
       'weights — one port for holdout / merged runs',
       'fold 0 … fold K-1 — when the Data split is CV',
     ],
     tips: [
+      'Turn on Tune hyperparameters in the inspector to search training settings with Optuna. Architecture stays fixed, and the weights port is the best trial.',
       'Wire each fold explicitly (to Evaluate, Ensemble, or Fine-tune).',
-      'Export writes peen train and captures weights_id into shell variables.',
     ],
   },
   {
     title: 'Fine-tune',
     summary:
-      'Continues training from a pretrained weights wire (Train, Tune, or another Fine-tune).',
-    inputs: ['model', 'data (train)', 'pretrained weights', 'hparams (optional)'],
+      'Continues training from a pretrained weight and a Data block. The model is inferred from the weight.',
+    inputs: ['data', 'pretrained weight'],
     outputs: ['Same fold rules as Train'],
     tips: [
-      'Architecture must match the Model block; pretrained weights come from an upstream wire.',
+      'Wire Train or Fine-tune weights into pretrained weight. Architecture follows that checkpoint.',
+      'Learning rate, epochs, and optimizer are set on this block.',
       'Use a (possibly different) train Data block for the fine-tune corpus.',
     ],
   },
@@ -112,22 +101,20 @@ const BLOCKS: Array<{
   },
   {
     title: 'Evaluate',
-    summary: 'Scores weights or an ensemble on held-out eval Data.',
-    inputs: ['model', 'data (eval)', 'weights or ensemble'],
+    summary:
+      'Scores weights or an ensemble on the test side of a Data split. The model is inferred from the weights.',
+    inputs: ['data', 'weights'],
     outputs: ['— (terminal for export)'],
     tips: [
-      'Only Eval-mode Data blocks may connect here.',
-      'Wire a single fold, a Fine-tune checkpoint, or an Ensemble out.',
+      'A weight wire and an ensemble wire both connect here. Export chooses the scoring command from the source.',
+      'A holdout test set, designated original_fold, or CV test holdout is the evaluation partition.',
     ],
   },
 ]
 
 const ALLOWED: Array<{ from: string; to: string }> = [
-  { from: 'Model → model', to: 'Train / Fine-tune / Tune / Evaluate' },
-  { from: 'Data (train) → data', to: 'Train / Fine-tune / Tune' },
-  { from: 'Data (eval) → data', to: 'Evaluate' },
-  { from: 'Tune → hparams', to: 'Train / Fine-tune (optional)' },
-  { from: 'Tune → weights', to: 'Fine-tune / Ensemble / Evaluate' },
+  { from: 'Model → model', to: 'Train' },
+  { from: 'Data → data', to: 'Train / Fine-tune / Evaluate' },
   { from: 'Train / Fine-tune → weights (or fold N)', to: 'Fine-tune / Ensemble / Evaluate' },
   { from: 'Ensemble → ensemble', to: 'Evaluate' },
 ]
@@ -238,20 +225,20 @@ export default function PipelineTutorialPage({ onBack }: PipelineTutorialPagePro
       <Card title="Suggested starter graph">
         <ol className="list-decimal pl-5 text-sm text-ink-muted space-y-2">
           <li>Add a Model and set the architecture in the inspector.</li>
-          <li>Add a train Data block; double-click and choose filters + split (try holdout first).</li>
+          <li>Add a Data block; double-click and choose filters + split (try holdout first).</li>
           <li>Add Train; wire Model → Train and Data → Train.</li>
           <li>
-            Optionally add Tune (same Model + Data), wire Tune hparams → Train, then export.
+            Optionally turn on Tune hyperparameters on the Train block, then export.
           </li>
           <li>
-            For transfer: add Fine-tune + another Data, wire Train weights → Fine-tune pretrained.
+            For transfer: add Fine-tune + another Data, wire Train weights → Fine-tune pretrained weight.
           </li>
           <li>
             For fusion: add Ensemble, wire several weight / fold outs into member ports (join for
             mixed architectures).
           </li>
           <li>
-            Add eval Data + Evaluate; wire Model, eval Data, and weights or Ensemble into Evaluate.
+            Add Evaluate; wire the same or another Data block, plus weights or an Ensemble. It scores the test side of that split.
           </li>
           <li>Copy or download the shell script and run it where <code>peen</code> is installed.</li>
         </ol>

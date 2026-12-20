@@ -19,8 +19,8 @@ MANIFEST_YAML = "manifest.yaml"
 MANIFEST_JSON = "manifest.json"
 
 PLUGIN_NAME_PATTERN = re.compile(r"^[a-z0-9_]+$")
-BUILTIN_MODEL_NAMES = frozenset({"deepprime", "oped", "pridict2"})
-BUILTIN_FORMAT_NAMES = frozenset({"deepprime", "pridict", "pridict2", "oped"})
+BUILTIN_MODEL_NAMES = frozenset({"deepprime", "oped", "pridict2", "optiprime"})
+BUILTIN_FORMAT_NAMES = frozenset({"deepprime", "pridict", "pridict2", "oped", "optiprime"})
 PLUGIN_DISTRIBUTIONS = frozenset({"plugin", "vendor"})
 
 PluginStatus = str  # pending | active | rejected
@@ -133,12 +133,28 @@ def compute_plugin_file_hashes(plugin_dir: Path) -> Dict[str, str]:
 
 
 @dataclass(frozen=True)
+class PluginContextFieldSpec:
+    """PE-Hub canonical assay/context field consumed by a plugin converter."""
+
+    name: str
+    field_type: str = "string"
+    required: bool = False
+    default: Any = None
+    choices: tuple[Any, ...] = ()
+    min_value: Optional[float] = None
+    max_value: Optional[float] = None
+    description: Optional[str] = None
+
+
+@dataclass(frozen=True)
 class PluginFormatSpec:
     module: str
     entrypoint: str
     required_std_columns: tuple[str, ...] = ()
     output_columns: tuple[str, ...] = ()
     label_column: Optional[str] = None
+    aliases: tuple[str, ...] = ()
+    context_fields: tuple[PluginContextFieldSpec, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -149,6 +165,7 @@ class PluginModelSpec:
     weight_format: str
     hyperparameters: tuple[Dict[str, Any], ...] = ()
     constructor_kwargs: tuple[Dict[str, Any], ...] = ()
+    model_type: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -207,31 +224,70 @@ def parse_distribution(value: Any) -> str:
     return distribution
 
 
-def validate_plugin_name(name: str) -> str:
+def validate_plugin_name(name: str, *, distribution: str = "plugin") -> str:
     key = name.strip().lower()
     if not PLUGIN_NAME_PATTERN.match(key):
         raise PluginError(
             f"Invalid plugin name '{name}'. Use lowercase letters, digits, and underscores."
         )
-    if key in BUILTIN_MODEL_NAMES:
-        raise PluginError(f"Plugin name '{key}' conflicts with a built-in model.")
+    if distribution != "vendor" and key in BUILTIN_MODEL_NAMES:
+        raise PluginError(f"Plugin name '{key}' conflicts with a shipped vendor model.")
     return key
 
 
 def parse_manifest_data(data: Mapping[str, Any]) -> PluginManifest:
     """Parse a manifest mapping (from YAML/JSON) into a :class:`PluginManifest`."""
-    name = validate_plugin_name(_require_str(data, "name", "manifest"))
+    distribution = parse_distribution(data.get("distribution"))
+    name = validate_plugin_name(
+        _require_str(data, "name", "manifest"),
+        distribution=distribution,
+    )
     version = _require_str(data, "version", "manifest")
     display_name = _require_str(data, "display_name", "manifest")
     description = _require_str(data, "description", "manifest")
     authors = _optional_str_list(data, "authors")
-    distribution = parse_distribution(data.get("distribution"))
 
     format_spec: Optional[PluginFormatSpec] = None
     format_raw = data.get("format")
     if format_raw is not None:
         if not isinstance(format_raw, dict):
             raise PluginError("manifest.format must be a mapping")
+        context_fields: List[PluginContextFieldSpec] = []
+        raw_ctx = format_raw.get("context_fields") or []
+        if not isinstance(raw_ctx, list):
+            raise PluginError("manifest.format.context_fields must be a list")
+        for item in raw_ctx:
+            if not isinstance(item, dict):
+                raise PluginError("manifest.format.context_fields entries must be mappings")
+            cf_name = _require_str(item, "name", "manifest.format.context_fields")
+            cf_type = str(item.get("type", "string")).strip().lower()
+            if cf_type not in {"string", "float", "int", "bool"}:
+                raise PluginError(
+                    f"manifest.format.context_fields '{cf_name}': unsupported type '{cf_type}'"
+                )
+            raw_choices = item.get("choices")
+            if raw_choices is not None and not isinstance(raw_choices, list):
+                raise PluginError(
+                    f"manifest.format.context_fields '{cf_name}': 'choices' must be a list"
+                )
+            min_val = item.get("min_value")
+            max_val = item.get("max_value")
+            context_fields.append(
+                PluginContextFieldSpec(
+                    name=cf_name,
+                    field_type=cf_type,
+                    required=bool(item.get("required", False)),
+                    default=item.get("default"),
+                    choices=tuple(raw_choices) if raw_choices is not None else (),
+                    min_value=float(min_val) if min_val is not None else None,
+                    max_value=float(max_val) if max_val is not None else None,
+                    description=(
+                        str(item["description"]).strip()
+                        if item.get("description") is not None
+                        else None
+                    ),
+                )
+            )
         format_spec = PluginFormatSpec(
             module=_require_str(format_raw, "module", "manifest.format"),
             entrypoint=_require_str(format_raw, "entrypoint", "manifest.format"),
@@ -242,6 +298,8 @@ def parse_manifest_data(data: Mapping[str, Any]) -> PluginManifest:
                 if format_raw.get("label_column") is not None
                 else None
             ),
+            aliases=tuple(a.lower() for a in _optional_str_list(format_raw, "aliases")),
+            context_fields=tuple(context_fields),
         )
 
     model_spec: Optional[PluginModelSpec] = None
@@ -264,6 +322,11 @@ def parse_manifest_data(data: Mapping[str, Any]) -> PluginManifest:
             weight_format=_require_str(model_raw, "weight_format", "manifest.model"),
             hyperparameters=tuple(hyperparameters),
             constructor_kwargs=tuple(constructor_kwargs),
+            model_type=(
+                str(model_raw["type"]).strip()
+                if model_raw.get("type") is not None
+                else None
+            ),
         )
 
     weight_specs: List[PluginWeightSpec] = []
@@ -468,6 +531,7 @@ def activate_plugin(plugin_dir: Path) -> Dict[str, Any]:
 
 def load_module_from_file(module_name: str, file_path: Path) -> Any:
     import importlib.util
+    import sys
 
     file_path = file_path.resolve()
     if not file_path.is_file():
@@ -476,5 +540,10 @@ def load_module_from_file(module_name: str, file_path: Path) -> Any:
     if spec is None or spec.loader is None:
         raise PluginError(f"Cannot import plugin module: {file_path}")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop(module_name, None)
+        raise
     return module

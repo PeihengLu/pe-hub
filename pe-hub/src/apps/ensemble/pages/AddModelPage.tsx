@@ -8,7 +8,11 @@ import ErrorAlert from '@components/ErrorAlert'
 import FormFieldLabel from '@components/FormFieldLabel'
 import AddModelInstructions from '@apps/ensemble/components/AddModelInstructions'
 import { PLUGIN_FORM_HINTS } from '@apps/ensemble/config/pluginFormHints'
-import api, { type PluginSummary, type PluginValidationCheck } from '@apps/ensemble/services/api'
+import api, {
+  type PluginPromoteResponse,
+  type PluginSummary,
+  type PluginValidationCheck,
+} from '@apps/ensemble/services/api'
 import {
   ACTIVE_JOB_STATUSES,
   TERMINAL_JOB_STATUSES,
@@ -25,6 +29,19 @@ function FieldLabel({ children, hint }: { children: string; hint: string }) {
       {children}
     </FormFieldLabel>
   )
+}
+
+const vendorConfirm =
+  'The app packages a zip you can attach on GitHub. The website accepts the file, so the gh command is not required.'
+
+async function downloadVendorZip(name: string, filename: string) {
+  const response = await api.downloadVendorPackage(name)
+  const url = URL.createObjectURL(response.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 function statusBadgeClass(status: string): string {
@@ -57,6 +74,7 @@ export default function AddModelPage({ hideHeader = false }: AddModelPageProps) 
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [promoteResult, setPromoteResult] = useState<PluginPromoteResponse | null>(null)
   const [selectedName, setSelectedName] = useState<string | null>(null)
   const [validationJobId, setValidationJobId] = useState<string | null>(null)
   const [logText, setLogText] = useState('')
@@ -211,6 +229,7 @@ export default function AddModelPage({ hideHeader = false }: AddModelPageProps) 
     {
       onSuccess: (response) => {
         setError(null)
+        setPromoteResult(response.data)
         setNotice(response.data.message)
         void refetchPlugins()
         void refetchPluginDetail()
@@ -270,8 +289,32 @@ export default function AddModelPage({ hideHeader = false }: AddModelPageProps) 
 
       {error && <ErrorAlert message={error} onDismiss={() => setError(null)} />}
       {notice && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          {notice}
+        <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <p>{notice}</p>
+          {promoteResult?.submission_url && promoteResult.package_filename && (
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={promoteResult.submission_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800"
+              >
+                Open GitHub submission
+              </a>
+              <button
+                type="button"
+                className="inline-flex items-center rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                onClick={() =>
+                  void downloadVendorZip(
+                    promoteResult.name,
+                    promoteResult.package_filename as string,
+                  )
+                }
+              >
+                Download zip
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -366,11 +409,11 @@ export default function AddModelPage({ hideHeader = false }: AddModelPageProps) 
                           title={
                             plugin.distribution === 'vendor'
                               ? 'Already a vendor model under vendor/plugins/'
-                              : 'Move this plugin to vendor/plugins/'
+                              : 'Package this plugin as a vendor model'
                           }
                           onClick={() => {
                             const confirmed = window.confirm(
-                              `Move ${plugin.name} to vendor/plugins/${plugin.name}? plugins/ stays the local workspace. Commit that directory in a pull request to ship it.`
+                              `Make ${plugin.name} a vendor model? ${vendorConfirm}`
                             )
                             if (confirmed) promoteMutation.mutate(plugin.name)
                           }}
@@ -497,7 +540,7 @@ export default function AddModelPage({ hideHeader = false }: AddModelPageProps) 
                 }
                 onClick={() => {
                   const confirmed = window.confirm(
-                    `Move ${selectedName} to vendor/plugins/${selectedName}? plugins/ stays the local workspace. Commit that directory in a pull request to ship it.`
+                    `Make ${selectedName} a vendor model? ${vendorConfirm}`
                   )
                   if (confirmed) promoteMutation.mutate(selectedName)
                 }}

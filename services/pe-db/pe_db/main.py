@@ -216,7 +216,7 @@ async def get_statistics(
         None, description="Filter by experimental method (in_vitro, in_vivo)."
     ),
     target_context: Optional[str] = Query(
-        None, description="Filter by target context (endogenous, non_endogenous)."
+        None, description="Filter by target context (native_locus, integrated_unmapped, integrated_mapped)."
     ),
     scaffold_name: Optional[str] = Query(None, description="Filter by pegRNA scaffold name."),
     design_ruleset: Optional[str] = Query(
@@ -263,6 +263,14 @@ class ConvertRecordsRequest(BaseModel):
         min_length=1,
         description="Model format, or a PE-core schema: std, genomic, pegrna",
     )
+    assay_context: Optional[dict[str, Any]] = Field(
+        default=None,
+        description=(
+            "Optional PE-Hub canonical assay metadata (cell_line, pe_system, "
+            "scaffold_name, cas9_variant, pam_variant, peg_motif, "
+            "harvest_time_hours, linker)."
+        ),
+    )
 
 
 @app.post("/api/convert")
@@ -273,6 +281,7 @@ async def convert_records(request: ConvertRecordsRequest):
             convert_standardized_records,
             request.records,
             format_=request.format,
+            assay_context=request.assay_context,
         )
     except PeDbLibraryError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

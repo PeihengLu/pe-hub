@@ -8,6 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlencode
 
 from pe_common.constants import PROJECT_ROOT
 from pe_common.plugin_validation import validate_plugin_directory
@@ -39,6 +40,8 @@ logger = logging.getLogger(__name__)
 
 VALIDATION_LOG_FILENAME = "validation.log"
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+VENDOR_PACKAGE_DIRNAME = "_packages"
+VENDOR_SUBMISSION_REPO = "PeihengLu/pe-hub"
 
 
 def _plugin_dir(name: str) -> Path:
@@ -608,6 +611,91 @@ def activate_plugin_bundle(name: str) -> Dict[str, Any]:
     }
 
 
+def _git_checkout() -> bool:
+    return (PROJECT_ROOT / ".git").exists()
+
+
+def vendor_package_path(name: str) -> Path:
+    key = validate_plugin_name(name)
+    return vendor_plugins_root() / VENDOR_PACKAGE_DIRNAME / f"{key}-vendor-plugin.zip"
+
+
+def write_vendor_package(plugin_dir: Path) -> Path:
+    """Zip a shipped plugin as ``vendor/plugins/<name>/...`` for a repository drop-in."""
+    if not plugin_dir.is_dir() or find_manifest_path(plugin_dir) is None:
+        raise FileNotFoundError(f"Plugin not found: {plugin_dir.name}")
+    dest = vendor_package_path(plugin_dir.name)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    prefix = Path("vendor") / "plugins" / plugin_dir.name
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(plugin_dir.rglob("*")):
+            if not path.is_file():
+                continue
+            if "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            archive.write(path, (prefix / path.relative_to(plugin_dir)).as_posix())
+    return dest
+
+
+def vendor_submission_url(name: str) -> str:
+    key = validate_plugin_name(name)
+    filename = f"{key}-vendor-plugin.zip"
+    title = f"Vendor plugin: {key}"
+    body = (
+        f"Please add `vendor/plugins/{key}/` from the attached `{filename}`.\n\n"
+        "Unzip the archive at the repository root. It already uses that path.\n"
+        "PE Hub packaged this bundle. Attach the zip on this page; the gh command is not required."
+    )
+    return f"https://github.com/{VENDOR_SUBMISSION_REPO}/issues/new?{urlencode({'title': title, 'body': body})}"
+
+
+def _promote_payload(
+    *,
+    key: str,
+    shipped: Path,
+    already_vendor: bool,
+    loaded: Optional[List[str]] = None,
+    pe_db_result: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    package = write_vendor_package(shipped)
+    relative = _relative_plugin_dir(shipped)
+    git_checkout = _git_checkout()
+    if git_checkout:
+        lead = (
+            f"{relative} is already a vendor model."
+            if already_vendor
+            else (
+                f"Moved the model to {relative}. plugins/ stays the local workspace."
+            )
+        )
+        message = (
+            f"{lead} Commit that directory in a pull request to ship it. "
+            f"A copy is also packaged as {package.name}."
+        )
+    else:
+        message = (
+            f"Saved the vendor model at {relative} and packaged {package.name}. "
+            "Download the zip and attach it on the GitHub submission page. "
+            "The website accepts the file, so the gh command is not required."
+        )
+    payload: Dict[str, Any] = {
+        "name": key,
+        "distribution": "vendor",
+        "directory": relative,
+        "already_vendor": already_vendor,
+        "package_path": str(package),
+        "package_filename": package.name,
+        "submission_url": vendor_submission_url(key),
+        "git_checkout": git_checkout,
+        "message": message,
+    }
+    if loaded is not None:
+        payload["ensemble_loaded"] = loaded
+    if pe_db_result is not None:
+        payload["pe_db_reload"] = pe_db_result
+    return payload
+
+
 def promote_plugin_bundle(name: str) -> Dict[str, Any]:
     """Move an active local plugin into ``vendor/plugins/``.
 
@@ -623,17 +711,7 @@ def promote_plugin_bundle(name: str) -> Dict[str, Any]:
     shipped_bundle = shipped.is_dir() and find_manifest_path(shipped) is not None
 
     if shipped_bundle and not local_bundle:
-        relative = _relative_plugin_dir(shipped)
-        return {
-            "name": key,
-            "distribution": "vendor",
-            "directory": relative,
-            "already_vendor": True,
-            "message": (
-                f"{relative} is already a vendor model. "
-                "Commit that directory in a pull request to ship it."
-            ),
-        }
+        return _promote_payload(key=key, shipped=shipped, already_vendor=True)
     if not local_bundle:
         raise FileNotFoundError(f"Plugin not found: {name}")
     if plugin_status(local) != "active":
@@ -656,19 +734,13 @@ def promote_plugin_bundle(name: str) -> Dict[str, Any]:
         logger.warning("PE-DB plugin reload failed after promote: %s", exc)
         pe_db_result = {"error": str(exc)}
 
-    relative = _relative_plugin_dir(shipped)
-    return {
-        "name": key,
-        "distribution": "vendor",
-        "directory": relative,
-        "already_vendor": False,
-        "ensemble_loaded": loaded,
-        "pe_db_reload": pe_db_result,
-        "message": (
-            f"Moved the model to {relative}. plugins/ stays the local workspace. "
-            "Commit that directory in a pull request to ship it."
-        ),
-    }
+    return _promote_payload(
+        key=key,
+        shipped=shipped,
+        already_vendor=False,
+        loaded=loaded,
+        pe_db_result=pe_db_result,
+    )
 
 
 def delete_plugin_bundle(name: str) -> Dict[str, Any]:

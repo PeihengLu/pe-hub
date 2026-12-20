@@ -1,0 +1,31 @@
+name: pridict2
+version: 2.0.0
+display_name: "PRIDICT2"
+authors: ["Schwank Lab (Mathis et al.)"]
+description: "Improved version of PRIDICT with transfer learning"
+
+format:
+  module: convert.py
+  entrypoint: convert
+  aliases:
+    - pridict
+  label_column: averageedited
+
+model:
+  module: wrapper.py
+  class: PRIDICT2ModelWrapper
+  type: pssm
+  pe_db_format: pridict2
+  weight_format: pridict2_run
+  hyperparameters:
+    - name: embed_dim
+      type: int
+      default: 64
+    - name: num_hidden_layers
+      type: int
+      default: 2
+    - name: dropout
+      type: float
+      default: 0.1
+
+distribution: vendor

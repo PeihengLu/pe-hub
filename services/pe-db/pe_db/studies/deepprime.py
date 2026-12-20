@@ -316,6 +316,7 @@ def _standardize_deepprime_ontarget(
         coords['pbs_l'], coords['pbs_r'], coords['rtt_l'], coords['rtt_r'],
         coords['lha_l'], coords['lha_r'], coords['rha_l'], coords['rha_r'],
         df['deepspcas9_score'], df['measured_pe_efficiency'], original_fold)
+    output_df = fill_missing_spcas9_scores(output_df)
 
     output_df = allocate_mixed_author_test_loci_to_train(
         output_df,

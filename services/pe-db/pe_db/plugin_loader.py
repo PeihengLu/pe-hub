@@ -26,6 +26,7 @@ ProgressCallback = Callable[[str], None]
 _loaded_plugins: Set[str] = set()
 _quarantined_plugins: Set[str] = set()
 _plugin_format_names: Set[str] = set()
+_plugin_to_formats: dict[str, tuple[str, ...]] = {}
 
 
 def loaded_plugin_names() -> tuple[str, ...]:
@@ -40,10 +41,20 @@ def _call_converter(
     fn: Callable[..., pd.DataFrame],
     df: pd.DataFrame,
     progress_callback: Optional[ProgressCallback] = None,
+    **context: object,
 ) -> pd.DataFrame:
-    if progress_callback is not None and "progress_callback" in inspect.signature(fn).parameters:
-        return fn(df, progress_callback=progress_callback)
-    return fn(df)
+    sig = inspect.signature(fn)
+    params = sig.parameters
+    accepts_varkw = any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    )
+    kwargs: dict[str, object] = {}
+    if progress_callback is not None and (accepts_varkw or "progress_callback" in params):
+        kwargs["progress_callback"] = progress_callback
+    for key, val in context.items():
+        if accepts_varkw or key in params:
+            kwargs[key] = val
+    return fn(df, **kwargs)
 
 
 def _wrap_plugin_converter(
@@ -57,6 +68,7 @@ def _wrap_plugin_converter(
     def wrapped(
         df: pd.DataFrame,
         progress_callback: Optional[ProgressCallback] = None,
+        **context: object,
     ) -> pd.DataFrame:
         if format_spec.required_std_columns:
             missing = [
@@ -69,7 +81,7 @@ def _wrap_plugin_converter(
                     f"Plugin '{manifest.name}' converter missing standardized columns: "
                     f"{missing}"
                 )
-        converted = _call_converter(convert_fn, df, progress_callback)
+        converted = _call_converter(convert_fn, df, progress_callback, **context)
         if len(converted) != len(df):
             raise ValueError(
                 f"Plugin '{manifest.name}' converter changed row count "
@@ -102,10 +114,13 @@ def _register_plugin_format(plugin_dir: Path, manifest: PluginManifest) -> None:
         return
 
     format_name = manifest.name
-    if format_name in BUILTIN_FORMAT_NAMES:
-        raise PluginError(
-            f"Plugin format name '{format_name}' conflicts with a built-in format"
-        )
+    all_names = (format_name, *manifest.format.aliases)
+    if manifest.distribution != "vendor":
+        for name in all_names:
+            if name in BUILTIN_FORMAT_NAMES:
+                raise PluginError(
+                    f"Plugin format name '{name}' conflicts with a shipped vendor format"
+                )
     if is_format_registered(format_name):
         logger.info(
             "Format '%s' already registered; skipping plugin converter",
@@ -125,9 +140,18 @@ def _register_plugin_format(plugin_dir: Path, manifest: PluginManifest) -> None:
             f"'{manifest.format.entrypoint}' not found in {manifest.format.module}"
         )
 
-    register_format(format_name, _wrap_plugin_converter(manifest, entrypoint))
-    _plugin_format_names.add(format_name)
-    logger.info("Registered plugin format '%s' from %s", format_name, plugin_dir)
+    wrapped = _wrap_plugin_converter(manifest, entrypoint)
+    registered: list[str] = []
+    for name in all_names:
+        register_format(name, wrapped)
+        _plugin_format_names.add(name)
+        registered.append(name)
+    _plugin_to_formats[manifest.name] = tuple(registered)
+    logger.info(
+        "Registered plugin format(s) %s from %s",
+        ", ".join(registered),
+        plugin_dir,
+    )
 
 
 def load_active_plugins(root: Optional[Path] = None) -> List[str]:
@@ -164,18 +188,20 @@ def load_active_plugins(root: Optional[Path] = None) -> List[str]:
 
 
 def unregister_plugin(name: str) -> None:
-    """Remove a plugin format from the registry if it was loaded from plugins."""
+    """Remove a plugin format (and any aliases) from the registry."""
     global _loaded_plugins, _quarantined_plugins
     key = name.strip().lower()
-    if key in _plugin_format_names and is_format_registered(key):
-        unregister_format(key)
-    _plugin_format_names.discard(key)
+    format_names = _plugin_to_formats.pop(key, (key,))
+    for fmt_name in format_names:
+        if fmt_name in _plugin_format_names and is_format_registered(fmt_name):
+            unregister_format(fmt_name)
+        _plugin_format_names.discard(fmt_name)
     _loaded_plugins.discard(key)
     _quarantined_plugins.discard(key)
 
 
 def reload_active_plugins(root: Optional[Path] = None) -> List[str]:
     """Unregister plugin formats then reload all active plugins."""
-    for name in list(_plugin_format_names):
+    for name in list(_loaded_plugins):
         unregister_plugin(name)
     return load_active_plugins(root)

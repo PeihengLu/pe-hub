@@ -117,7 +117,7 @@ export const DataPipelineNode = memo(function DataPipelineNode(props: NodeProps)
   return (
     <NodeCard
       selected={props.selected}
-      kind={`Data · ${data.mode}`}
+      kind="Data"
       label={data.label}
       detail={summarizeData(data.data)}
     >
@@ -181,13 +181,12 @@ export const TrainPipelineNode = memo(function TrainPipelineNode(props: NodeProp
       selected={props.selected}
       kind="Train"
       label={data.label}
-      detail={`${data.device} · ${data.optimizer || 'adam'}`}
+      detail={`${data.device} · ${data.optimizer || 'adam'}${data.tuneEnabled ? ' · tune' : ''}`}
     >
       <PortRows
         inputs={[
           { id: 'model', label: 'model', port: 'model' },
           { id: 'data', label: 'data', port: 'data' },
-          { id: 'hparams', label: 'hparams (opt)', port: 'hparams' },
         ]}
         outputs={outputs}
       />
@@ -218,10 +217,8 @@ export const FineTunePipelineNode = memo(function FineTunePipelineNode(props: No
     >
       <PortRows
         inputs={[
-          { id: 'model', label: 'model', port: 'model' },
           { id: 'data', label: 'data', port: 'data' },
-          { id: 'weights', label: 'pretrained', port: 'weights' },
-          { id: 'hparams', label: 'hparams (opt)', port: 'hparams' },
+          { id: 'weights', label: 'pretrained weight', port: 'weights' },
         ]}
         outputs={outputs}
       />
@@ -264,8 +261,7 @@ export const EvaluatePipelineNode = memo(function EvaluatePipelineNode(props: No
     <NodeCard selected={props.selected} kind="Evaluate" label={data.label} detail={data.device}>
       <PortRows
         inputs={[
-          { id: 'model', label: 'model', port: 'model' },
-          { id: 'data', label: 'data (eval)', port: 'data' },
+          { id: 'data', label: 'data', port: 'data' },
           { id: 'weights', label: 'weights', port: 'weights' },
         ]}
         outputs={[]}

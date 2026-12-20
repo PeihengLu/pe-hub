@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Retrieve endogenous genomic loci JSON for DeepPE and PRIDICT1 library2-invivo.
+"""Retrieve genomic loci JSON for native-locus datasets and the PRIDICT1 library2 sequence origin.
 
-Writes curated JSON consumed at standardize time (no live network during standardize):
+Writes curated JSON (no live network during standardize):
 
   datasets/raw/deeppe/deeppe_genomic_loci.json
+      Native-locus anchors, consumed at standardize time.
   datasets/raw/pridict1/pridict1_library2_genomic_loci.json
+      Gene the library2 oligo was copied from. Library2 in vivo edits the integrated
+      cassette, so standardize does not treat these coordinates as the nick's address.
 
 Each locus also caches a 200 bp target-strand ``reference_window`` (spacer at
 offset 90) so endogenous standardize can emit a full PE-core row.

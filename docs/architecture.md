@@ -95,11 +95,15 @@ Things worth knowing about this pipeline:
   or non-numeric labels go.
 - **Some datasets are only partially standardizable.** `pridict1/endogenous`,
   `pridict2/trip_analysis` and `deepprime/deepprime_off_subpool` get
-  filter-only parquets that lack sequence and coordinate columns, so they are
-  reachable through `GET /api/filter` but not through `format=` exports.
-  Fully standardizable endogenous sheets (DeepPE endo, MinSePIE, PRIDICT
-  library2-invivo) emit the same PE-core columns as reporter screens, on a
-  200 bp genomic window.
+  filter-only parquets, so they are reachable through `GET /api/filter` but
+  not through `format=` exports. TRIP is `integrated_mapped` and keeps the
+  landing-site coordinates; the pegRNA sequence was not deposited.
+  Fully standardizable `native_locus` sheets (DeepPE endo, MinSePIE, Anzalone,
+  Fei) emit the same PE-core columns as cassette screens, on a 200 bp genomic
+  window. PRIDICT `library2-invivo` and PRIDICT2 `library-diverse-invivo` are
+  `integrated_unmapped`: standardization keeps the author cassette sequences
+  and does not attach a landing coordinate. The gene a cassette oligo was
+  copied from is not that coordinate.
 - **`pridict` and `pridict2` share one converter.** Both run the full PRIDICT2
   feature pipeline, including the ViennaRNA MFE features.
 

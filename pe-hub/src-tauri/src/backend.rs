@@ -61,6 +61,10 @@ impl BackendState {
             .map_err(|e| format!("Failed to create weights dir: {e}"))?;
         std::fs::create_dir_all(&paths.experiments_dir)
             .map_err(|e| format!("Failed to create experiments dir: {e}"))?;
+        std::fs::create_dir_all(paths.plugins_dir())
+            .map_err(|e| format!("Failed to create plugins dir: {e}"))?;
+        std::fs::create_dir_all(paths.vendor_plugins_dir())
+            .map_err(|e| format!("Failed to create vendor plugins dir: {e}"))?;
 
         let pe_db_port = allocate_free_port()?;
         let pe_ensemble_port = allocate_free_port()?;
@@ -169,6 +173,8 @@ fn spawn_uvicorn(
     cmd.env("MODEL_ROOT", &paths.vendor_models_dir);
     cmd.env("WEIGHTS_ROOT", &paths.weights_dir);
     cmd.env("EXPERIMENTS_ROOT", &paths.experiments_dir);
+    cmd.env("PLUGINS_ROOT", paths.plugins_dir());
+    cmd.env("VENDOR_PLUGINS_ROOT", paths.vendor_plugins_dir());
     if let Some(url) = pe_db_url {
         cmd.env("PE_DB_URL", url);
     }

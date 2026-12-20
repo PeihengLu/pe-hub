@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
+  BackgroundVariant,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
@@ -8,6 +10,9 @@ import {
   addEdge,
   useEdgesState,
   useNodesState,
+  useReactFlow,
+  useStore,
+  useStoreApi,
   type Connection,
   type Edge,
   type Node,
@@ -24,6 +29,7 @@ import LoadingSpinner from '@components/LoadingSpinner'
 import { useDesktopContext } from '@components/DesktopSetupGate'
 import { openExperimentsDir } from '@config/desktop'
 import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
+import LocalRunPanel from '@apps/ensemble/components/LocalRunPanel'
 import DataBlockModal from '@apps/ensemble/components/pipeline/DataBlockModal'
 import { pipelineNodeTypes } from '@apps/ensemble/components/pipeline/PipelineNodes'
 import TunableParamsEditor from '@apps/ensemble/components/pipeline/TunableParamsEditor'
@@ -34,6 +40,9 @@ import {
   connectedModelName,
   connectedTrainOptimizers,
   isValidPipelineConnection,
+  modelNameForNode,
+  parseHandle,
+  upstreamTrainNode,
 } from '@apps/ensemble/utils/pipelineConnections'
 import {
   clearPipelineDraft,
@@ -49,6 +58,7 @@ import {
 import { slugifyBenchmarkName } from '@apps/ensemble/utils/benchmarkScript'
 import {
   createNodeData,
+  nextBlockIndex,
   nodeKindLabel,
   weightOutPorts,
   type DataNodeData,
@@ -64,7 +74,6 @@ import type { EnsembleKind } from '@apps/ensemble/services/api'
 const PALETTE: PipelineNodeKind[] = [
   'model',
   'data',
-  'tune',
   'train',
   'fine_tune',
   'ensemble',
@@ -72,6 +81,79 @@ const PALETTE: PipelineNodeKind[] = [
 ]
 
 const nodeTypes = pipelineNodeTypes as unknown as NodeTypes
+
+const PIPELINE_GRID_SIZE = 20
+const PIPELINE_SNAP_GRID: [number, number] = [PIPELINE_GRID_SIZE, PIPELINE_GRID_SIZE]
+const PIPELINE_SNAP_STORAGE_KEY = 'pe-hub.pipeline-snap.v1'
+
+function readPipelineSnapEnabled(): boolean {
+  if (typeof localStorage === 'undefined') return false
+  try {
+    return localStorage.getItem(PIPELINE_SNAP_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function alignNodesToGrid(nodes: Node[]): Node[] {
+  let changed = false
+  const next = nodes.map((node) => {
+    const x = PIPELINE_GRID_SIZE * Math.round(node.position.x / PIPELINE_GRID_SIZE)
+    const y = PIPELINE_GRID_SIZE * Math.round(node.position.y / PIPELINE_GRID_SIZE)
+    if (x === node.position.x && y === node.position.y) return node
+    changed = true
+    return { ...node, position: { x, y } }
+  })
+  return changed ? next : nodes
+}
+
+function PlusIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden>
+      <path d="M32 18.133H18.133V32h-4.266V18.133H0v-4.266h13.867V0h4.266v13.867H32z" />
+    </svg>
+  )
+}
+
+function MinusIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 5" aria-hidden>
+      <path d="M0 0h32v4.2H0z" />
+    </svg>
+  )
+}
+
+function FullScreenIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 30" aria-hidden>
+      <path d="M3.692 4.63c0-.53.4-.938.939-.938h5.215V0H4.708C2.13 0 0 2.054 0 4.63v5.216h3.692V4.631zM27.354 0h-5.2v3.692h5.17c.53 0 .984.4.984.939v5.215H32V4.631A4.624 4.624 0 0027.354 0zm.954 24.83c0 .532-.4.94-.939.94h-5.215v3.768h5.215c2.577 0 4.631-2.13 4.631-4.707v-5.139h-3.692v5.139zm-23.677.94c-.531 0-.939-.4-.939-.94v-5.138H0v5.139c0 2.577 2.13 4.707 4.708 4.707h5.138V25.77H4.631z" />
+    </svg>
+  )
+}
+
+function GridSnapIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" aria-hidden>
+      <path d="M0 0h14v14H0zm18 0h14v14H18zM0 18h14v14H0zm18 0h14v14H18z" />
+    </svg>
+  )
+}
+
+function LockIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 32" aria-hidden>
+      <path d="M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0 8 0 4.571 3.429 4.571 7.619v3.048H3.048A3.056 3.056 0 000 13.714v15.238A3.056 3.056 0 003.048 32h18.285a3.056 3.056 0 003.048-3.048V13.714a3.056 3.056 0 00-3.048-3.047zM12.19 24.533a3.056 3.056 0 01-3.047-3.047 3.056 3.056 0 013.047-3.048 3.056 3.056 0 013.048 3.048 3.056 3.056 0 01-3.048 3.047zm4.724-13.866H7.467V7.619c0-2.59 2.133-4.724 4.723-4.724 2.591 0 4.724 2.133 4.724 4.724v3.048z" />
+    </svg>
+  )
+}
+
+function UnlockIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 32" aria-hidden>
+      <path d="M21.333 10.667H19.81V7.619C19.81 3.429 16.38 0 12.19 0c-4.114 1.828-1.37 2.133.305 2.438 1.676.305 4.42 2.59 4.42 5.181v3.048H3.047A3.056 3.056 0 000 13.714v15.238A3.056 3.056 0 003.048 32h18.285a3.056 3.056 0 003.048-3.048V13.714a3.056 3.056 0 00-3.048-3.047zM12.19 24.533a3.056 3.056 0 01-3.047-3.047 3.056 3.056 0 013.047-3.048 3.056 3.056 0 013.048 3.048 3.056 3.056 0 01-3.048 3.047z" />
+    </svg>
+  )
+}
 
 function newId(kind: PipelineNodeKind): string {
   return `${kind}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
@@ -119,6 +201,7 @@ function PipelineCanvasInner({
   const [error, setError] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dataModalId, setDataModalId] = useState<string | null>(null)
+  const [snapToGrid, setSnapToGrid] = useState(readPipelineSnapEnabled)
   const [runName, setRunName] = useState('pe-hub-pipeline')
   const [runMode, setRunMode] = useState<PipelineRunMode>('local')
   const [manualExperimentsDir, setManualExperimentsDir] = useState('./experiments')
@@ -129,6 +212,37 @@ function PipelineCanvasInner({
   const experimentsDir = isDesktop
     ? desktopStatus?.experimentsDir || manualExperimentsDir
     : manualExperimentsDir
+
+  useEffect(() => {
+    if (typeof localStorage === 'undefined') return
+    try {
+      localStorage.setItem(PIPELINE_SNAP_STORAGE_KEY, snapToGrid ? '1' : '0')
+    } catch {
+      // Ignore storage errors (private browsing, quota).
+    }
+  }, [snapToGrid])
+
+  const toggleSnapToGrid = () => {
+    const next = !snapToGrid
+    setSnapToGrid(next)
+    if (next) setNodes((current) => alignNodesToGrid(current))
+  }
+
+  const { zoomIn, zoomOut, fitView } = useReactFlow()
+  const store = useStoreApi()
+  const isInteractive = useStore(
+    (state) => state.nodesDraggable || state.nodesConnectable || state.elementsSelectable
+  )
+  const maxZoomReached = useStore((state) => state.transform[2] >= state.maxZoom)
+  const minZoomReached = useStore((state) => state.transform[2] <= state.minZoom)
+  const toggleInteractive = () => {
+    const next = !isInteractive
+    store.setState({
+      nodesDraggable: next,
+      nodesConnectable: next,
+      elementsSelectable: next,
+    })
+  }
 
   const {
     data: models,
@@ -155,7 +269,9 @@ function PipelineCanvasInner({
     : undefined
 
   const selectedTuneModel = useMemo(() => {
-    if (!selectedNode || selectedData?.kind !== 'tune') return undefined
+    if (!selectedNode || (selectedData?.kind !== 'tune' && selectedData?.kind !== 'train')) {
+      return undefined
+    }
     return connectedModelName(selectedNode.id, nodes, edges)
   }, [selectedNode, selectedData?.kind, nodes, edges])
 
@@ -164,7 +280,41 @@ function PipelineCanvasInner({
     return connectedTrainOptimizers(selectedNode.id, nodes, edges)
   }, [selectedNode, selectedData?.kind, nodes, edges])
 
-  const selectedTuneOptimizer = selectedTuneTrainTargets[0]?.optimizer
+  const selectedUpstreamTrain = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'fine_tune') return undefined
+    return upstreamTrainNode(selectedNode.id, nodes, edges)
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedFineTuneModel = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'fine_tune') return undefined
+    return modelNameForNode(selectedNode.id, nodes, edges)
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedEvaluateNote = useMemo(() => {
+    if (!selectedNode || selectedData?.kind !== 'evaluate') return undefined
+    const scoreEdge = edges.find(
+      (edge) =>
+        edge.target === selectedNode.id &&
+        (edge.targetHandle === 'weights' || edge.targetHandle === 'ensemble')
+    )
+    if (!scoreEdge) {
+      return 'Wire weights or an ensemble, plus a data block. Evaluate scores the test side of that split.'
+    }
+    if (parseHandle(scoreEdge.sourceHandle)?.port === 'ensemble' || scoreEdge.targetHandle === 'ensemble') {
+      const source = nodes.find((item) => item.id === scoreEdge.source)
+      const sourceData = source?.data as { label?: string } | undefined
+      return `Scores ${sourceData?.label ?? 'the ensemble'} on the test side of the connected split.`
+    }
+    const modelName = modelNameForNode(scoreEdge.source, nodes, edges)
+    return modelName
+      ? `Model ${modelName} comes from the weights. This block scores the test side of the connected split.`
+      : 'Wire weights that come from a Train block. This block scores the test side of the connected split.'
+  }, [selectedNode, selectedData?.kind, nodes, edges])
+
+  const selectedTuneOptimizer =
+    selectedData?.kind === 'train'
+      ? selectedData.optimizer || 'adam'
+      : selectedTuneTrainTargets[0]?.optimizer
 
   const {
     data: tunableParams,
@@ -179,7 +329,8 @@ function PipelineCanvasInner({
       }),
     {
       enabled:
-        selectedData?.kind === 'tune' &&
+        ((selectedData?.kind === 'train' && Boolean(selectedData.tuneEnabled)) ||
+          selectedData?.kind === 'tune') &&
         Boolean(selectedTuneModel || selectedTuneOptimizer),
       select: (response) => response.data,
     }
@@ -264,8 +415,15 @@ function PipelineCanvasInner({
 
   const addBlock = (kind: PipelineNodeKind) => {
     const id = newId(kind)
-    const data = createNodeData(kind, nodes.length) as unknown as Record<string, unknown>
-    const offset = nodes.length * 24
+    const existingLabels = nodes
+      .filter((node) => asPipelineData(node.data).kind === kind)
+      .map((node) => asPipelineData(node.data).label)
+    const data = createNodeData(kind, nextBlockIndex(kind, existingLabels)) as unknown as Record<
+      string,
+      unknown
+    >
+    const step = snapToGrid ? PIPELINE_GRID_SIZE : 24
+    const offset = nodes.length * step
     const node: Node = {
       id,
       type: kind,
@@ -352,10 +510,12 @@ function PipelineCanvasInner({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <p className="text-ink-muted max-w-3xl">
             Drag functional blocks onto the canvas and wire allowed ports. Model supplies
-            architecture; Data defines datasets (double-click to edit); Tune is an optional
-            hparams source for Train / Fine-tune. Train and Fine-tune expose one weights port
-            per fold when the connected Data uses cross-validation. Ensemble merges members;
-            Evaluate takes model + eval data + weights.
+            architecture; Data defines datasets (double-click to edit). Train can search
+            hyperparameters before it registers weights. Fine-tune takes a pretrained weight
+            and data, and infers the model from that weight. Train and Fine-tune expose one
+            weights port per fold when the connected Data uses cross-validation. Ensemble
+            merges members. Evaluate takes weights or an ensemble plus a data block, and scores
+            the test side of that split.
           </p>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {draftSavedAt && nodes.length > 0 && (
@@ -404,8 +564,10 @@ function PipelineCanvasInner({
           </div>
         </Card>
 
-        <div className="h-[34rem] rounded-xl border border-line bg-canvas overflow-hidden">
+        <div className="pipeline-canvas relative h-[34rem] overflow-hidden rounded-xl border border-line bg-canvas xl:h-auto">
+          <div className="absolute inset-0">
           <ReactFlow
+            className="h-full w-full"
             nodes={nodes}
             edges={edges}
             onNodesChange={onNodesChange}
@@ -415,11 +577,63 @@ function PipelineCanvasInner({
             onSelectionChange={onSelectionChange}
             onNodeDoubleClick={onNodeDoubleClick}
             nodeTypes={nodeTypes}
+            snapToGrid={snapToGrid}
+            snapGrid={PIPELINE_SNAP_GRID}
             fitView
             proOptions={{ hideAttribution: true }}
           >
-            <Background gap={18} color="#d4c4b0" />
-            <Controls />
+            <Background
+              gap={PIPELINE_GRID_SIZE}
+              color={snapToGrid ? '#c4b09a' : '#d4c4b0'}
+              variant={snapToGrid ? BackgroundVariant.Lines : BackgroundVariant.Dots}
+            />
+            <Controls showZoom={false} showFitView={false} showInteractive={false}>
+              <ControlButton
+                data-label="Zoom in"
+                aria-label="Zoom in"
+                onClick={() => zoomIn()}
+                disabled={maxZoomReached}
+              >
+                <PlusIcon />
+              </ControlButton>
+              <ControlButton
+                data-label="Zoom out"
+                aria-label="Zoom out"
+                onClick={() => zoomOut()}
+                disabled={minZoomReached}
+              >
+                <MinusIcon />
+              </ControlButton>
+              <ControlButton
+                data-label="Full screen"
+                aria-label="Full screen"
+                onClick={() => fitView()}
+              >
+                <FullScreenIcon />
+              </ControlButton>
+              <ControlButton
+                className="pipeline-snap-control"
+                data-label="Snap to grid"
+                aria-pressed={snapToGrid}
+                aria-label="Snap to grid"
+                onClick={toggleSnapToGrid}
+                style={
+                  snapToGrid
+                    ? { background: '#c9a227', color: '#271416' }
+                    : undefined
+                }
+              >
+                <GridSnapIcon />
+              </ControlButton>
+              <ControlButton
+                className="react-flow__controls-interactive"
+                data-label="Lock grid"
+                aria-label="Lock grid"
+                onClick={toggleInteractive}
+              >
+                {isInteractive ? <UnlockIcon /> : <LockIcon />}
+              </ControlButton>
+            </Controls>
             <MiniMap
               pannable
               zoomable
@@ -427,6 +641,7 @@ function PipelineCanvasInner({
               maskColor="rgb(42 26 28 / 0.12)"
             />
           </ReactFlow>
+          </div>
         </div>
 
         <Card title="Inspector">
@@ -509,6 +724,144 @@ function PipelineCanvasInner({
                     options={optimizerOptions}
                   />
                 </div>
+              )}
+
+              {selectedData.kind === 'evaluate' && selectedEvaluateNote && (
+                <p className="text-xs text-ink-faint">{selectedEvaluateNote}</p>
+              )}
+
+              {selectedData.kind === 'fine_tune' && (
+                <p className="text-xs text-ink-faint">
+                  {selectedFineTuneModel
+                    ? `Model ${selectedFineTuneModel} comes from the pretrained weight${
+                        selectedUpstreamTrain ? ` (${selectedUpstreamTrain.data.label})` : ''
+                      }. Learning rate, epochs, and optimizer stay on this block.`
+                    : 'Wire a pretrained weight to set the model. Learning rate, epochs, and optimizer stay on this block.'}
+                </p>
+              )}
+
+              {selectedData.kind === 'train' && (
+                <>
+                  <label className="flex items-center gap-2 text-sm text-ink-muted">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedData.tuneEnabled)}
+                      onChange={(event) =>
+                        updateSelected({ tuneEnabled: event.target.checked })
+                      }
+                    />
+                    Tune hyperparameters
+                  </label>
+                  {selectedData.tuneEnabled && (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-ink-muted mb-1">
+                          Optuna trials
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={selectedData.nTrials ?? 20}
+                          onChange={(event) =>
+                            updateSelected({
+                              nTrials: Number(event.target.value) || 20,
+                            })
+                          }
+                          className="w-full px-3 py-2 border border-line-strong rounded-lg text-sm"
+                        />
+                      </div>
+                      <p className="text-xs text-ink-faint">
+                        The search uses this block's data. Test rows stay held out, and the
+                        weights port is the best trial retrained with this block's architecture.
+                      </p>
+                      <div className="space-y-2.5 pt-1 border-t border-line max-h-[22rem] overflow-y-auto pr-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink">Tunable parameters</span>
+                          {((selectedTuneModel &&
+                            Object.keys(selectedData.modelParamOverrides?.[selectedTuneModel] ?? {})
+                              .length > 0) ||
+                            Object.keys(
+                              selectedData.optimizerParamOverrides?.[selectedTuneOptimizer ?? 'adam'] ??
+                                {}
+                            ).length > 0) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextModelOverrides = {
+                                  ...(selectedData.modelParamOverrides ?? {}),
+                                }
+                                const nextOptimizerOverrides = {
+                                  ...(selectedData.optimizerParamOverrides ?? {}),
+                                }
+                                if (selectedTuneModel) delete nextModelOverrides[selectedTuneModel]
+                                delete nextOptimizerOverrides[selectedTuneOptimizer ?? 'adam']
+                                updateSelected({
+                                  modelParamOverrides: nextModelOverrides,
+                                  optimizerParamOverrides: nextOptimizerOverrides,
+                                })
+                              }}
+                              className="text-[11px] text-ink-muted hover:text-ink underline"
+                            >
+                              Reset ranges
+                            </button>
+                          )}
+                        </div>
+                        {tunableParamsLoading ? (
+                          <p className="text-xs text-ink-faint">Loading tunable parameters…</p>
+                        ) : tunableParamsError ? (
+                          <p className="text-xs text-red-700">
+                            Could not load tunable parameters from pe-ensemble.
+                          </p>
+                        ) : (
+                          <>
+                            {!selectedTuneModel ? (
+                              <div className="rounded-lg border border-dashed border-line bg-canvas p-2.5 text-xs text-ink-faint">
+                                Connect a Model block to view and configure model tunable parameters.
+                              </div>
+                            ) : (
+                              <TunableParamsEditor
+                                title={`Model · ${selectedTuneModel}`}
+                                specs={tunableParams?.model_parameters ?? []}
+                                overrides={
+                                  selectedData.modelParamOverrides?.[selectedTuneModel] ?? {}
+                                }
+                                onChange={(next) =>
+                                  updateSelected({
+                                    modelParamOverrides: {
+                                      ...(selectedData.modelParamOverrides ?? {}),
+                                      [selectedTuneModel]: next,
+                                    },
+                                  })
+                                }
+                                emptyMessage={`No tunable model parameters exposed for ${selectedTuneModel}.`}
+                              />
+                            )}
+                            <TunableParamsEditor
+                              title={`Optimizer · ${
+                                optimizerOptions.find((item) => item.value === (selectedTuneOptimizer ?? 'adam'))
+                                  ?.label ?? (selectedTuneOptimizer ?? 'adam')
+                              }`}
+                              specs={tunableParams?.optimizer_parameters ?? []}
+                              overrides={
+                                selectedData.optimizerParamOverrides?.[selectedTuneOptimizer ?? 'adam'] ??
+                                {}
+                              }
+                              onChange={(next) =>
+                                updateSelected({
+                                  optimizerParamOverrides: {
+                                    ...(selectedData.optimizerParamOverrides ?? {}),
+                                    [selectedTuneOptimizer ?? 'adam']: next,
+                                  },
+                                })
+                              }
+                              emptyMessage={`No tunable parameters exposed for ${selectedTuneOptimizer ?? 'adam'}.`}
+                            />
+                          </>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </>
               )}
 
               {selectedData.kind === 'tune' && (
@@ -843,6 +1196,18 @@ function PipelineCanvasInner({
               </div>
             </div>
           )}
+
+          <LocalRunPanel
+            isDesktop={isDesktop}
+            envReady={Boolean(desktopStatus?.envReady)}
+            runMode={runMode}
+            experimentsDir={experimentsDir}
+            slug={slugifyBenchmarkName(runName || 'pe-hub-pipeline')}
+            scriptsRoot={desktopStatus?.scriptsRoot ?? null}
+            needsScripts={false}
+            canStart={nodes.length > 0}
+            getScript={() => buildScript()}
+          />
 
           <div className="flex flex-col sm:flex-row gap-2">
             <CopyCliButton

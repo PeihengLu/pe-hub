@@ -1,0 +1,58 @@
+name: optiprime
+version: 1.0.0
+display_name: "OptiPrime"
+authors: ["Hsu et al."]
+description: "Mechanistic ML model (ODE kinetics + HetFormer) for PE efficiency prediction"
+
+format:
+  module: convert.py
+  entrypoint: convert
+  label_column: edited_frac
+  context_fields:
+    - name: cell_line
+      type: string
+      default: hela
+      description: "PE-Hub canonical cell line key (translated to OptiPrime group_factor)."
+    - name: pe_system
+      type: string
+      default: pe2
+      choices: [pe2, pe2max, pe4, pe4max]
+      description: "PE-Hub prime editor system (translated to OptiPrime MMR switch)."
+    - name: scaffold_name
+      type: string
+      default: "F+E"
+      choices: ["SpCas9 (WT)", "F+E", "F+E (GC)", "F+E (BlpI)", "F+E (BlpI, SL2-var)"]
+      description: "PE-Hub catalog pegRNA scaffold name."
+    - name: cas9_variant
+      type: string
+      default: pemax_cas9
+      choices: [pe2_cas9, pemax_cas9, pe6e_cas9, pe6f_cas9, pe6g_cas9]
+      description: "PE-Hub Cas9 variant key."
+    - name: pam_variant
+      type: string
+      default: sp_ngg
+      choices: [sp_ngg, sp_ng, sp_nrch, sp_nrth, sp_nrrh, sp_g, sp_ry, sp_vrqr, sp_vqr, sp_vrer]
+      description: "PE-Hub PAM variant key."
+    - name: peg_motif
+      type: string
+      default: tevopreq1
+      choices: [none, tevopreq1]
+      description: "PE-Hub 3' epegRNA stability motif."
+    - name: harvest_time_hours
+      type: float
+      default: 120.0
+      min_value: 24.0
+      description: "Experiment harvest time in hours (> 24 h; OptiPrime subtracts 24 h expression lag)."
+    - name: linker
+      type: string
+      default: ""
+      description: "Optional 3' epegRNA linker sequence."
+
+model:
+  module: wrapper.py
+  class: OptiPrimeModelWrapper
+  type: mechanistic_ml
+  pe_db_format: optiprime
+  weight_format: optiprime_ensemble
+
+distribution: vendor

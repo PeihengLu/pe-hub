@@ -1,12 +1,17 @@
 import type { Edge, Node } from '@xyflow/react'
-import { buildHyperparametersPayload } from '@apps/ensemble/components/TrainingHyperparametersPanel'
+import {
+  buildArchitecturePayload,
+  buildHyperparametersPayload,
+} from '@apps/ensemble/components/TrainingHyperparametersPanel'
 import { buildBenchmarkRequestForGroup } from '@apps/ensemble/utils/benchmarkRequest'
 import { buildEnsembleRequestForGroup } from '@apps/ensemble/utils/ensembleRequest'
 import {
   connectedDataNode,
   connectedTrainOptimizers,
   deepEnsembleArchitectureIssue,
+  modelNameForNode,
   parseHandle,
+  upstreamTrainNode,
 } from '@apps/ensemble/utils/pipelineConnections'
 import {
   ensembleRequestToPeen,
@@ -117,10 +122,7 @@ function modelNameFor(
   nodes: Node[],
   edges: Edge[]
 ): string | undefined {
-  const edge = incoming(nodeId, 'model', edges)
-  const source = nodes.find((item) => item.id === edge?.source)
-  const data = dataOf(source)
-  return data?.kind === 'model' ? data.modelName : undefined
+  return modelNameForNode(nodeId, nodes, edges)
 }
 
 function topoSort(nodes: Node[], edges: Edge[]): Node[] {
@@ -161,38 +163,42 @@ export function validatePipelineGraph(nodes: Node[], edges: Edge[]): string | nu
     const data = dataOf(node)
     if (!data) continue
 
-    if (data.kind === 'train' || data.kind === 'fine_tune' || data.kind === 'tune') {
+    if (data.kind === 'train' || data.kind === 'tune') {
       if (!incoming(node.id, 'model', edges)) {
         return `"${data.label}" needs a Model input`
       }
+    }
+
+    if (data.kind === 'train' || data.kind === 'fine_tune' || data.kind === 'tune') {
       if (!incoming(node.id, 'data', edges)) {
         return `"${data.label}" needs a Data input`
       }
-      const dataNode = connectedDataNode(node.id, nodes, edges)
-      if (dataNode && dataNode.mode !== 'train') {
-        return `"${data.label}" must use a train-mode Data block`
-      }
     }
 
-    if (data.kind === 'fine_tune' && !incoming(node.id, 'weights', edges)) {
-      return `"${data.label}" needs a pretrained weights input`
+    if (data.kind === 'fine_tune') {
+      if (!incoming(node.id, 'weights', edges)) {
+        return `"${data.label}" needs a pretrained weight`
+      }
+      if (!modelNameFor(node.id, nodes, edges)) {
+        return `"${data.label}" pretrained weight does not resolve to a model`
+      }
     }
 
     if (data.kind === 'evaluate') {
-      if (!incoming(node.id, 'model', edges)) {
-        return `"${data.label}" needs a Model input`
-      }
       if (!incoming(node.id, 'data', edges)) {
-        return `"${data.label}" needs an eval Data input`
+        return `"${data.label}" needs a Data input`
       }
-      const dataNode = connectedDataNode(node.id, nodes, edges)
-      if (dataNode && dataNode.mode !== 'eval') {
-        return `"${data.label}" must use an eval-mode Data block`
+      const weightsEdge = incoming(node.id, 'weights', edges)
+      const ensembleEdge = incoming(node.id, 'ensemble', edges)
+      if (weightsEdge && ensembleEdge) {
+        return `"${data.label}" takes weights or an ensemble, not both`
       }
-      const hasWeights =
-        incoming(node.id, 'weights', edges) || incoming(node.id, 'ensemble', edges)
-      if (!hasWeights) {
-        return `"${data.label}" needs weights or an ensemble input`
+      const scoreEdge = weightsEdge || ensembleEdge
+      if (!scoreEdge) {
+        return `"${data.label}" needs weights or an ensemble`
+      }
+      if (!edgeFeedsEnsemble(scoreEdge) && !modelNameFor(scoreEdge.source, nodes, edges)) {
+        return `"${data.label}" weights do not resolve to a model`
       }
     }
 
@@ -210,6 +216,79 @@ export function validatePipelineGraph(nodes: Node[], edges: Edge[]): string | nu
 
 function weightsVarFromEdge(edge: Edge): string {
   return `$${shellVarForPort(edge.source, edge.sourceHandle || 'weights')}`
+}
+
+function edgeFeedsEnsemble(edge: Edge): boolean {
+  return parseHandle(edge.sourceHandle)?.port === 'ensemble' || edge.targetHandle === 'ensemble'
+}
+
+function ensembleMembers(
+  ensembleId: string,
+  nodes: Node[],
+  edges: Edge[]
+): EnsembleMemberInput[] {
+  return edges
+    .filter((edge) => edge.target === ensembleId)
+    .sort((a, b) => String(a.targetHandle).localeCompare(String(b.targetHandle)))
+    .map((edge) => {
+      const source = nodes.find((item) => item.id === edge.source)
+      const sourceData = dataOf(source)
+      let modelName = 'deepprime'
+      if (
+        sourceData?.kind === 'train' ||
+        sourceData?.kind === 'fine_tune' ||
+        sourceData?.kind === 'tune'
+      ) {
+        modelName = modelNameFor(edge.source, nodes, edges) ?? modelName
+      }
+      return { model_name: modelName, weights: weightsVarFromEdge(edge) }
+    })
+}
+
+function evaluatesWiredToEnsemble(ensembleId: string, nodes: Node[], edges: Edge[]): Node[] {
+  return edges
+    .filter((edge) => edge.source === ensembleId && edgeFeedsEnsemble(edge))
+    .flatMap((edge) => {
+      const target = nodes.find((item) => item.id === edge.target)
+      return dataOf(target)?.kind === 'evaluate' && target ? [target] : []
+    })
+}
+
+const ENSEMBLE_FALLBACK_SPLIT: PipelineDataState = {
+  filterRows: [],
+  splitStrategy: 'holdout_2',
+  trainPct: '0.8',
+  valPct: '0.15',
+  testPct: '0.2',
+  cvFolds: '5',
+  useOriginalFold: true,
+  originalFoldTestValue: '-1',
+  splitRandomState: '42',
+}
+
+function ensembleCommand(
+  ensembleNode: Node,
+  nodes: Node[],
+  edges: Edge[],
+  dataState: PipelineDataState,
+  device: string
+): string {
+  const ensembleData = dataOf(ensembleNode)
+  if (ensembleData?.kind !== 'ensemble') {
+    throw new Error('Expected an ensemble block')
+  }
+  return ensembleRequestToPeen(
+    buildEnsembleRequestForGroup({
+      ensembleName: ensembleData.label,
+      kind: ensembleData.ensembleKind,
+      combine: ensembleData.combine,
+      combineOptions: {},
+      members: ensembleMembers(ensembleNode.id, nodes, edges),
+      device,
+      split: splitParams(dataState),
+      filterRows: dataState.filterRows,
+    })
+  )
 }
 
 export function exportPipelineGraphShell(
@@ -302,15 +381,17 @@ export function exportPipelineGraphShell(
     if (data.kind === 'train' || data.kind === 'fine_tune') {
       const modelName = modelNameFor(node.id, nodes, edges)!
       const dataNode = connectedDataNode(node.id, nodes, edges)!
-      const hparamsEdge = incoming(node.id, 'hparams', edges)
-      if (hparamsEdge) {
-        lines.push(`# Uses hparams from ${hparamsEdge.source} (Tune preset / study)`)
-      }
       let weightRef: string | undefined
       if (data.kind === 'fine_tune') {
         const weightsEdge = incoming(node.id, 'weights', edges)
         if (weightsEdge) weightRef = weightsVarFromEdge(weightsEdge)
       }
+      const architectureSource =
+        data.kind === 'fine_tune'
+          ? upstreamTrainNode(node.id, nodes, edges)?.data.hyperparameters ??
+            data.hyperparameters
+          : data.hyperparameters
+      const architecture = buildArchitecturePayload(modelName, architectureSource)
       const baseHyperparameters = buildHyperparametersPayload(
         modelName,
         data.kind === 'fine_tune'
@@ -323,19 +404,48 @@ export function exportPipelineGraphShell(
       )
       const hyperparameters =
         data.optimizer && data.optimizer !== 'adam'
-          ? { ...baseHyperparameters, optimizer: data.optimizer }
-          : baseHyperparameters
-      const cmd = trainingRequestToPeen(
-        buildTrainingRequestForGroup({
-          modelName,
-          device: data.device,
-          hyperparameters,
-          split: splitParams(dataNode.data),
-          filterRows: dataNode.data.filterRows,
-        })
-      )
+          ? { ...baseHyperparameters, ...architecture, optimizer: data.optimizer }
+          : { ...baseHyperparameters, ...architecture }
       const logFile = `"\${PIPELINE_LOG_DIR}/${node.id}.log"`
-      lines.push(`${cmd} 2>&1 | tee ${logFile}`)
+
+      if (data.kind === 'train' && data.tuneEnabled) {
+        const trainCmd = trainingRequestToPeen(
+          buildTrainingRequestForGroup({
+            modelName,
+            device: data.device,
+            hyperparameters: {},
+            split: splitParams(dataNode.data),
+            filterRows: dataNode.data.filterRows,
+          })
+        )
+        let cmd = trainCmd.replace(/^peen train\b/, 'peen tune')
+        const fixed: Record<string, unknown> = { ...architecture }
+        if (data.optimizer && data.optimizer !== 'adam') fixed.optimizer = data.optimizer
+        if (Object.keys(fixed).length > 0) {
+          cmd += ` --fixed-hyperparameters-json '${JSON.stringify(fixed)}'`
+        }
+        const mergedOverrides = {
+          ...(data.modelParamOverrides?.[modelName] ?? {}),
+          ...(data.optimizerParamOverrides?.[data.optimizer || 'adam'] ?? {}),
+        }
+        if (Object.keys(mergedOverrides).length > 0) {
+          cmd += ` --search-space-json '${JSON.stringify(mergedOverrides)}'`
+        }
+        cmd += ` --n-trials ${data.nTrials ?? 20} --register-best-weights`
+        lines.push(`# Optuna search on ${data.label}; architecture stays fixed`)
+        lines.push(`${cmd} 2>&1 | tee ${logFile}`)
+      } else {
+        const cmd = trainingRequestToPeen(
+          buildTrainingRequestForGroup({
+            modelName,
+            device: data.device,
+            hyperparameters,
+            split: splitParams(dataNode.data),
+            filterRows: dataNode.data.filterRows,
+          })
+        )
+        lines.push(`${cmd} 2>&1 | tee ${logFile}`)
+      }
       // For CV, peen currently registers one weights_id per job; fold ports share that id
       // until multi-fold job export exists. Each port still gets a named variable.
       const ports =
@@ -355,53 +465,17 @@ export function exportPipelineGraphShell(
     }
 
     if (data.kind === 'ensemble') {
-      const memberEdges = edges
-        .filter((edge) => edge.target === node.id)
-        .sort((a, b) => String(a.targetHandle).localeCompare(String(b.targetHandle)))
-      const members: EnsembleMemberInput[] = []
-      for (const edge of memberEdges) {
-        const source = nodes.find((item) => item.id === edge.source)
-        const sourceData = dataOf(source)
-        let modelName = 'deepprime'
-        if (sourceData?.kind === 'train' || sourceData?.kind === 'fine_tune' || sourceData?.kind === 'tune') {
-          modelName = modelNameFor(edge.source, nodes, edges) ?? modelName
-        }
-        members.push({
-          model_name: modelName,
-          weights: weightsVarFromEdge(edge),
+      const consumers = evaluatesWiredToEnsemble(node.id, nodes, edges)
+      if (consumers.length > 0) {
+        const labels = consumers.map((item) => {
+          const consumer = dataOf(item)
+          return consumer?.kind === 'evaluate' ? consumer.label : item.id
         })
+        lines.push(`# Scored by ${labels.join(', ')}`)
+        lines.push('')
+        continue
       }
-      // Ensemble needs eval-like filters; use first evaluate data on canvas or empty
-      const evalData = nodes
-        .map((item) => dataOf(item))
-        .find((item) => item?.kind === 'data' && item.mode === 'eval')
-      const filterRows = evalData && evalData.kind === 'data' ? evalData.data.filterRows : []
-      const split =
-        evalData && evalData.kind === 'data'
-          ? splitParams(evalData.data)
-          : splitParams({
-              filterRows: [],
-              splitStrategy: 'holdout_2',
-              trainPct: '0.8',
-              valPct: '0.15',
-              testPct: '0.2',
-              cvFolds: '5',
-              useOriginalFold: true,
-              originalFoldTestValue: '-1',
-              splitRandomState: '42',
-            })
-      const cmd = ensembleRequestToPeen(
-        buildEnsembleRequestForGroup({
-          ensembleName: data.label,
-          kind: data.ensembleKind,
-          combine: data.combine,
-          combineOptions: {},
-          members,
-          device: data.device,
-          split,
-          filterRows,
-        })
-      )
+      const cmd = ensembleCommand(node, nodes, edges, ENSEMBLE_FALLBACK_SPLIT, data.device)
       const logFile = `"\${PIPELINE_LOG_DIR}/${node.id}.log"`
       lines.push(`${cmd} 2>&1 | tee ${logFile}`)
       lines.push('')
@@ -409,21 +483,24 @@ export function exportPipelineGraphShell(
     }
 
     if (data.kind === 'evaluate') {
-      const modelName = modelNameFor(node.id, nodes, edges)!
       const dataNode = connectedDataNode(node.id, nodes, edges)!
-      const weightsEdge =
-        incoming(node.id, 'weights', edges) || incoming(node.id, 'ensemble', edges)
-      if (!weightsEdge) throw new Error(`Missing weights for ${data.label}`)
-      const handle = parseHandle(weightsEdge.sourceHandle)
-      const weights =
-        handle?.port === 'ensemble'
-          ? `$${shellVarForPort(weightsEdge.source, 'ensemble')}`
-          : weightsVarFromEdge(weightsEdge)
+      const scoreEdge = incoming(node.id, 'weights', edges) || incoming(node.id, 'ensemble', edges)
+      if (!scoreEdge) throw new Error(`Missing weights for ${data.label}`)
+      if (edgeFeedsEnsemble(scoreEdge)) {
+        const ensembleNode = nodes.find((item) => item.id === scoreEdge.source)
+        if (!ensembleNode) throw new Error(`Missing ensemble for ${data.label}`)
+        const cmd = ensembleCommand(ensembleNode, nodes, edges, dataNode.data, data.device)
+        const logFile = `"\${PIPELINE_LOG_DIR}/${node.id}.log"`
+        lines.push(`${cmd} 2>&1 | tee ${logFile}`)
+        lines.push('')
+        continue
+      }
+      const modelName = modelNameFor(scoreEdge.source, nodes, edges)!
       const cmd = evaluationRequestToPeen(
         buildBenchmarkRequestForGroup({
           modelName,
           device: data.device,
-          weights,
+          weights: weightsVarFromEdge(scoreEdge),
           split: splitParams(dataNode.data),
           filterRows: dataNode.data.filterRows,
         })

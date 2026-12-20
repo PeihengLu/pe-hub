@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Download, FolderOpen, RefreshCw, Settings } from 'lucide-react'
 import Card from '@components/Card'
 import CopyCliButton from '@apps/ensemble/components/CopyCliButton'
+import LocalRunPanel from '@apps/ensemble/components/LocalRunPanel'
 import ExperimentFigures from '@apps/ensemble/components/ExperimentFigures'
 import ExperimentRunTable from '@apps/ensemble/components/ExperimentRunTable'
 import { useDesktopContext } from '@components/DesktopSetupGate'
@@ -144,6 +145,8 @@ export default function ExperimentsPage() {
         experimentsDir,
         remoteHost,
         remoteResultsDir: remoteResultsDir.trim() || undefined,
+        scriptsRoot:
+          isDesktop && runMode === 'local' ? desktopStatus?.scriptsRoot ?? undefined : undefined,
       }),
     [
       name,
@@ -154,6 +157,8 @@ export default function ExperimentsPage() {
       experimentsDir,
       remoteHost,
       remoteResultsDir,
+      isDesktop,
+      desktopStatus?.scriptsRoot,
     ]
   )
 
@@ -221,7 +226,7 @@ export default function ExperimentsPage() {
       </Card>
 
       <Card title="Design Large-Scale Benchmark">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <label className="block text-sm text-ink-muted max-w-md">
             Name
             <input
@@ -385,7 +390,7 @@ export default function ExperimentsPage() {
             )}
           </fieldset>
 
-          <fieldset className="rounded-lg border border-line bg-canvas p-4 space-y-4">
+          <fieldset className="min-w-0 rounded-lg border border-line bg-canvas p-4 space-y-4">
             <legend className="text-sm font-semibold text-ink px-1">
               Execution &amp; Result Sync
             </legend>
@@ -481,11 +486,11 @@ export default function ExperimentsPage() {
               </div>
             )}
 
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <div className="text-xs font-medium text-ink-muted">
                 Generated {runMode === 'local' ? 'local run' : 'cluster submission'} script
               </div>
-              <pre className="max-h-52 overflow-auto rounded-md border border-line bg-surface p-3 font-mono text-xs text-ink">
+              <pre className="max-h-52 w-full min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-md border border-line bg-surface p-3 font-mono text-xs text-ink">
                 {scriptText}
               </pre>
             </div>
@@ -495,11 +500,24 @@ export default function ExperimentsPage() {
                 <div className="text-xs font-medium text-ink-muted">
                   Rsync results back to PE Hub
                 </div>
-                <pre className="overflow-auto rounded-md border border-line bg-surface p-3 font-mono text-xs text-ink">
+                <pre className="w-full min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-md border border-line bg-surface p-3 font-mono text-xs text-ink">
                   {rsyncCommand}
                 </pre>
               </div>
             )}
+
+            <LocalRunPanel
+              isDesktop={isDesktop}
+              envReady={Boolean(desktopStatus?.envReady)}
+              runMode={runMode}
+              experimentsDir={experimentsDir}
+              slug={slugifyBenchmarkName(name || 'custom-benchmark')}
+              scriptsRoot={desktopStatus?.scriptsRoot ?? null}
+              needsScripts
+              canStart={canExportScript}
+              getScript={() => scriptText}
+              onFinished={() => void loadSyncedResults()}
+            />
 
             <div className="flex flex-wrap gap-2">
               <CopyCliButton

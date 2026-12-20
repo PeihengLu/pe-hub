@@ -9,7 +9,7 @@ hyperparameter search, and cluster jobs.
 |---|---|
 | `setup-python-env.sh` | Create/update the Python 3.11 conda env (or a venv with `--venv`); with `--install`, also runs `install-clis.sh` |
 | `install-clis.sh` | Install `pe-common`, `pedb`, `peen`, vendor submodules and tab completion into the active env |
-| `start-all.sh` | Start PE-DB, PE-Ensemble and the PE Hub frontend together; `--install` first runs `install-clis.sh` and `npm install` |
+| `start-all.sh` | Start PE-DB, PE-Ensemble and the PE Hub frontend together; `--install` sets up the Python 3.11 conda env (`setup-python-env.sh`), runs `install-clis.sh`, and runs `npm install` |
 | `start-pe-db-backend.sh` | Start only PE-DB (honours `PE_DB_FORCE_EXPORT=1`) |
 | `install-optiprime-deps.sh` | Install the OptiPrime / JAX stack (skippable with `SKIP_OPTIPRIME=1`) |
 | `python-env.sh` | Shared env-detection helper sourced by the other setup scripts |
