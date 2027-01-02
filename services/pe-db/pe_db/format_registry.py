@@ -7,7 +7,6 @@ import pandas as pd
 
 from pe_common.plugins import vendor_plugins_root
 
-from .formats.common import is_standardized_dataframe
 from .pipeline.pegrna_design import SCHEMA_FORMATS, is_schema_format, project_pe_core_format
 
 ProgressCallback = Callable[[str], None]
@@ -44,14 +43,14 @@ def get_format_converter(name: str) -> FormatConverter:
 
 
 def known_model_formats() -> frozenset[str]:
-    """Format names that have a registered converter (excludes ``std``)."""
+    """Format names that have a registered converter (excludes schema formats)."""
     return frozenset(_FORMAT_CONVERTERS.keys())
 
 
 def known_output_formats() -> frozenset[str]:
     """All valid ``format`` values for export APIs.
 
-    Schema formats (``std``, ``genomic``, ``pegrna``) are projections of the
+    Schema formats (``std``, ``std-genomic-enhanced``) are projections of the
     standardized frame. The other names are model converters.
     """
     return frozenset({*SCHEMA_FORMATS, *_FORMAT_CONVERTERS.keys()})
@@ -80,17 +79,6 @@ def convert_standardized(
     """Convert a standardized dataframe to a registered model format."""
     key = validate_output_format(target_format)
     if is_schema_format(key):
-        if key != "std" and not is_standardized_dataframe(df):
-            raise ValueError("Input dataframe is not in standardized schema.")
-        if key == "std" and not is_standardized_dataframe(df):
-            # Filter-only partial sheets are not a PE-core geometry frame.
-            # Keep the original-schema columns they do have.
-            from .pipeline.schema import standard_pe_data_columns
-
-            columns = [column for column in standard_pe_data_columns if column in df.columns]
-            if columns:
-                return df.loc[:, columns].copy()
-            return df.copy()
         return project_pe_core_format(
             df,
             key,

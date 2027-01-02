@@ -11,9 +11,9 @@ from pe_common.constants import DATA_ROOT
 
 from ..catalog.records import DatasheetScaffoldAssignment
 from ..catalog.scaffolds import SCAFFOLD_CONVENTIONAL, SCAFFOLD_ID_CONVENTIONAL
-from ..pipeline.pegrna_design import _as_dna, materialize_pegrna_design_columns
 from ..pipeline.endo import expand_endogenous_frame, load_loci_json
 from ..pipeline.names import _normalize_name
+from ..pipeline.pegrna_design import _as_dna, materialize_pegrna_design_columns
 from ..pipeline.registry import StudyPipeline, register_study
 from ..pipeline.schema import _attach_endo_coordinate_columns
 from .deeppe import _prepare_deeppe_export_df
@@ -57,6 +57,8 @@ def _to_deepprime_wide_row(row: pd.Series) -> dict[str, object]:
         "mismatch": str(row["mismatch"]),
         "spacer_rna": str(row["spacer_rna"]).upper().replace("U", "T"),
         "spacer_genomic": str(row["spacer_genomic"]).upper().replace("U", "T"),
+        "PBS_seq": str(row["PBS_seq"]).upper().replace("U", "T") if pd.notna(row.get("PBS_seq")) else pd.NA,
+        "RTS_seq": str(row["RTS_seq"]).upper().replace("U", "T") if pd.notna(row.get("RTS_seq")) else pd.NA,
         "chrom": row.get("chrom"),
         "strand": row.get("strand"),
         "spacer_start_0": row.get("spacer_start_0"),
@@ -92,7 +94,8 @@ def _fei_design_metadata(data: pd.DataFrame) -> pd.DataFrame:
 
     ``_prepare_deeppe_export_df`` drops unlabeled efficiency rows and rebuilds
     a frame without the experimental spacer. This table is aligned to the rows
-    that remain, in the same order.
+    that remain, in the same order. Datasheet ``spacer_rna`` is mapped onto
+    ``spacer``.
     """
     required = ("spacer_rna", "mismatch", "design_id", "locus_id", "editing_efficiency")
     missing = [column for column in required if column not in data.columns]
@@ -103,9 +106,21 @@ def _fei_design_metadata(data: pd.DataFrame) -> pd.DataFrame:
     spacer = [_as_dna(value) for value in kept["spacer_rna"].tolist()]
     if any(not value for value in spacer):
         raise ValueError("Fei export has an empty spacer_rna")
+    rtt = (
+        [_as_dna(value) for value in kept["RTS_seq"].tolist()]
+        if "RTS_seq" in kept.columns
+        else [""] * len(kept)
+    )
+    pbs = (
+        [_as_dna(value) for value in kept["PBS_seq"].tolist()]
+        if "PBS_seq" in kept.columns
+        else [""] * len(kept)
+    )
     return pd.DataFrame(
         {
-            "spacer_rna": spacer,
+            "spacer": spacer,
+            "rtt": rtt,
+            "pbs": pbs,
             "mismatch": [str(value).strip() for value in kept["mismatch"].tolist()],
             "design_id": [str(value).strip() for value in kept["design_id"].tolist()],
             "locus_id": [str(value).strip() for value in kept["locus_id"].tolist()],
@@ -121,7 +136,7 @@ def _bind_fei_design_columns(output_df: pd.DataFrame, meta: pd.DataFrame) -> pd.
             f"({len(meta)} design rows, {len(output_df)} standardized rows)"
         )
     out = output_df.reset_index(drop=True).copy()
-    for column in ("spacer_rna", "mismatch", "design_id", "locus_id"):
+    for column in ("spacer", "rtt", "pbs", "mismatch", "design_id", "locus_id"):
         out[column] = meta[column].to_numpy()
     return out
 
@@ -144,7 +159,7 @@ def _standardize_fei_pe2_endo(
 
     ``group_id`` comes from genomic ``wt_sequence[4:24]``, so ST and mpegRNA rows
     that share a locus stay together for splits and leakage checks. The
-    experimental spacer is stored in ``spacer_rna`` and is not written into
+    experimental spacer is stored in ``spacer`` and is not written into
     ``wt_sequence``.
     """
     dataset = _normalize_name(dataset)
@@ -192,10 +207,7 @@ def _standardize_fei_pe2_endo(
     loci = loci_payload.get("loci", {})
     windows: list[object] = []
     coord_rows: list[dict] = []
-    for locus_id, design_id in zip(
-        locus_ids,
-        design_ids if design_ids is not None else locus_ids,
-    ):
+    for locus_id, design_id in zip(locus_ids, design_ids):
         entry = loci.get(str(locus_id))
         if not entry:
             windows.append(pd.NA)
@@ -232,9 +244,12 @@ def _standardize_fei_pe2_endo(
         spacer_offset=_ENDO_SPACER_OFFSET,
         context_bp=_ENDO_CONTEXT_BP,
     )
+    output_df = _bind_fei_design_columns(output_df, meta)
     output_df = materialize_pegrna_design_columns(
         output_df,
         scaffold_sequence=SCAFFOLD_CONVENTIONAL,
+        study="fei",
+        dataset=dataset,
     )
     output_df.to_parquet(output_path, index=False)
     logger.info(

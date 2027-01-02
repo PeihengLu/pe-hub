@@ -48,12 +48,13 @@ endo_standard_columns = [
     "endo_locus_id",
 ]
 
-# PegRNA as designed, DNA alphabet (T, not U), beside the target-window columns.
-# ``spacer_rna`` may differ from ``wt_sequence[protospacer_location_l:protospacer_location_r]``.
+# PegRNA as designed, 5' to 3', DNA alphabet (T, not U), beside the target-window
+# columns. ``spacer`` may differ from
+# ``wt_sequence[protospacer_location_l:protospacer_location_r]``.
 # Model converters (deepprime, oped, pridict, optiprime) must keep slicing that
 # protospacer. They must not read these columns.
 pegrna_design_columns = [
-    "spacer_rna",
+    "spacer",
     "scaffold",
     "rtt",
     "pbs",

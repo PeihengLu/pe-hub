@@ -467,7 +467,7 @@ Each datasheet is identified by `{cell_line}-{pe_system}` under the dataset (e.g
 
 Contributed edit-level tables should use the shared standardized columns (parquet or CSV). All geometry positions are **0-based, half-open** `[left, right)` within `wt_sequence` / `mut_sequence` (sequences may be padded with `N` so WT and Mut share length).
 
-`pedb filter` projects this stored table into one of three schemas. `--format std` returns the columns below and nothing else. The pegRNA spacer is the protospacer slice. Model converters (`deepprime`, `oped`, `pridict`, `optiprime`) read this schema and keep that slice; a mismatched guide is not substituted into their inputs.
+Standardization writes one stored row: the columns below, the pegRNA columns, and genomic coordinates when they are known. `pedb filter` then projects that row. `--format std` returns the edit and pegRNA table. `--format std-genomic-enhanced` adds the genomic coordinate columns. Model converters (`deepprime`, `oped`, `pridict`, `optiprime`) read the target geometry and keep the protospacer slice; they do not read `spacer`.
 
 | Column                                     | Type  | Description                                              |
 | ------------------------------------------ | ----- | -------------------------------------------------------- |
@@ -489,7 +489,7 @@ Contributed edit-level tables should use the shared standardized columns (parque
 
 If `target_context` is `native_locus` or `integrated_mapped`, the standardized row is still a **full PE-core record** when sequences were recovered: wild-type / mutant sequences, edit flags, and all geometry columns. Native-locus sequences sit on a **200 bp target-strand genomic window** with the 20-nt protospacer at offset 90 (90 bp of 5' context + spacer + 90 bp of 3' context), so later conversion can crop DeepPrime's 74-mer, OPED's 47-mer, or PRIDICT's author frame without inventing 3' DNA. `integrated_unmapped` rows have no landing coordinate; the gene a cassette sequence was copied from is not that coordinate.
 
-Also include these coordinate columns. Values may be null when a field is unknown; the columns themselves should still be present. `pedb filter --format genomic` returns the PE-core columns plus this table. `--format std` does not.
+Also include these coordinate columns. Values may be null when a field is unknown; the columns themselves should still be present. `pedb filter --format std-genomic-enhanced` returns the `std` columns plus this table. `--format std` does not.
 
 | Column                        | Type | Description                                                                       |
 | ----------------------------- | ---- | --------------------------------------------------------------------------------- |
@@ -507,21 +507,19 @@ Partial sheets (`pridict1/endogenous`, `pridict2/trip-analysis`) still lack reco
 
 ### pegRNA design
 
-Some guides do not copy the genomic protospacer. Fei 2025 mpegRNA is the case: the same locus and the same 3′ extension, with a mismatch in the spacer. That spacer is stored explicitly. It is not recovered by slicing `wt_sequence`.
+Some guides do not copy the genomic protospacer. Fei 2025 mpegRNA is the on-target case: the same locus and the same 3′ extension, with a mismatch in the spacer. DeepPrime Library-Off is the off-target case: the target protospacer differs from the pegRNA spacer. That spacer is stored explicitly. It is not recovered by slicing `wt_sequence`. A known mismatch is not filled from the target slice.
 
-`pedb filter --format pegrna` returns the PE-core columns plus the columns below. Sequences are DNA alphabet (`T`, not `U`). `spacer_rna` may differ from `wt_sequence[protospacer_location_l:protospacer_location_r]`. When a study did not deposit a separate spacer, `spacer_rna` is that slice. RTT is the reverse complement of `mut_sequence[rtt_location_l:rtt_location_r]`. PBS is the reverse complement of `wt_sequence[pbs_location_l:pbs_location_r]`.
+`pedb filter --format std` returns the PE-core columns plus the columns below. PegRNA sequences are 5′ to 3′ as the pegRNA is written, DNA alphabet (`T`, not `U`). A full conventional pegRNA is `spacer + scaffold + rtt + pbs`. Target columns stay 5′ to 3′ on the target strand. `spacer` may differ from `wt_sequence[protospacer_location_l:protospacer_location_r]`. When a matched library did not deposit a separate spacer, `spacer` is that slice. RTT is the reverse complement of `mut_sequence[rtt_location_l:rtt_location_r]`, unless the study deposited an RTT. PBS is the reverse complement of `wt_sequence[pbs_location_l:pbs_location_r]`, unless the study deposited a PBS.
 
 | Column | Type | Description |
 | --- | --- | --- |
-| `spacer_rna` | str | Spacer as designed. May differ from the protospacer slice |
-| `scaffold` | str | Scaffold sequence for the datasheet |
-| `rtt` | str | RTT, 5′→3′, as in the pegRNA |
-| `pbs` | str | PBS, 5′→3′, as in the pegRNA |
+| `spacer` | str | Spacer as designed. May differ from the protospacer slice |
+| `scaffold` | str | Scaffold sequence for the datasheet, copied onto every row |
+| `rtt` | str | RTT, 5′ to 3′, as in the pegRNA |
+| `pbs` | str | PBS, 5′ to 3′, as in the pegRNA |
 | `mismatch` | str | Study label such as `ST` or `N6`. Empty when the study has none |
 | `design_id` | str | Design label when the study has one. Empty otherwise |
-| `locus_id` | str | Locus shared by matched designs. Empty otherwise |
-
-This is the on-target guide. It is not an off-target site library.
+| `locus_id` | str | Matched group label when the study has one. Empty otherwise |
 
 ## Citation
 

@@ -167,7 +167,9 @@ def convert_standardized_records(
             "columns": [],
         }
     df = pd.DataFrame(records)
-    if target != "std" and not is_standardized_dataframe(df):
+    from .pipeline.pegrna_design import is_schema_format
+
+    if not is_schema_format(target) and not is_standardized_dataframe(df):
         raise PeDbLibraryError(
             "Input records are not in the standardized PE-core schema"
         )

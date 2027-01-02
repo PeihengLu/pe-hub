@@ -406,6 +406,21 @@ def _standardize_deepprime_datasheet(data, cell_line, pe_system, dataset):
     if dataset == "deepprime_off":
         if {"wt_sequence", "mut_sequence"}.issubset(data.columns):
             _standardize_deepprime_ontarget(data, cell_line, pe_system, dataset)
+            # The Library-Off spacer is not recovered yet. Leave ``spacer``
+            # empty so a later projection cannot copy the mismatched target.
+            output_path = (
+                DATA_ROOT
+                / "standardized"
+                / "deepprime"
+                / _normalize_name(dataset)
+                / f"{_normalize_name(cell_line)}-{_normalize_name(pe_system)}.parquet"
+            )
+            if output_path.exists():
+                output_df = pd.read_parquet(output_path)
+                output_df["spacer"] = pd.Series(
+                    [""] * len(output_df), index=output_df.index, dtype="string"
+                )
+                output_df.to_parquet(output_path, index=False)
             return
         raise ValueError(
             f"DeepPrime-Off datasheet {cell_line}-{pe_system} lacks "

@@ -157,7 +157,7 @@ async def filter_data(
         alias="format",
         description=(
             "Output format. When unset, returns matching datasheets as usual. "
-            "When set, returns a PE-core schema (std, genomic, pegrna) or a "
+            "When set, returns a PE-core schema (std, std-genomic-enhanced) or a "
             "model format converted from the standardized schema."
         ),
     ),
@@ -261,7 +261,7 @@ class ConvertRecordsRequest(BaseModel):
     format: str = Field(
         ...,
         min_length=1,
-        description="Model format, or a PE-core schema: std, genomic, pegrna",
+        description="Model format, or a PE-core schema: std, std-genomic-enhanced",
     )
     assay_context: Optional[dict[str, Any]] = Field(
         default=None,

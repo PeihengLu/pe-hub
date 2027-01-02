@@ -29,6 +29,8 @@ def test_to_deepprime_wide_row_keeps_genomic_target_and_rna_guide():
             "chrom": "chr9",
             "strand": "+",
             "spacer_start_0": 107422338,
+            "PBS_seq": "GAGCACGATG",
+            "RTS_seq": "TCCTCTGCCATCT",
         }
     )
     out = _to_deepprime_wide_row(row)
@@ -46,6 +48,8 @@ def test_to_deepprime_wide_row_keeps_genomic_target_and_rna_guide():
     assert out["RT template length (nt)"] == 13
     assert out["editing_efficiency"] == 13.4
     assert out["mismatch"] == "N6"
+    assert out["PBS_seq"] == "GAGCACGATG"
+    assert out["RTS_seq"] == "TCCTCTGCCATCT"
 
 
 def test_to_deepprime_wide_row_st_guide_matches_genomic():
@@ -76,7 +80,7 @@ def test_to_deepprime_wide_row_st_guide_matches_genomic():
     assert out["mismatch"] == "ST"
 
 
-def test_fei_design_metadata_keeps_mismatched_spacer_in_source_order():
+def test_fei_design_metadata_maps_spacer_rna_onto_spacer():
     genomic = "GGCCCAGACTGAGCACGTGA"
     designed = "GGCCCCGACTGAGCACGTGA"
     rows = pd.DataFrame(
@@ -87,6 +91,8 @@ def test_fei_design_metadata_keeps_mismatched_spacer_in_source_order():
                 "design_id": "HEK3_1_T_to_A_N6",
                 "locus_id": "HEK3_1_T_to_A",
                 "editing_efficiency": 13.4,
+                "RTS_seq": "TCCTCTGCCATCT",
+                "PBS_seq": "GAGCACGATGCUG",
             },
             {
                 "spacer_rna": genomic,
@@ -94,6 +100,8 @@ def test_fei_design_metadata_keeps_mismatched_spacer_in_source_order():
                 "design_id": "HEK3_1_T_to_A_ST",
                 "locus_id": "HEK3_1_T_to_A",
                 "editing_efficiency": 8.0,
+                "RTS_seq": "TCCTCTGCCATCT",
+                "PBS_seq": "GAGCACGATGCUG",
             },
             {
                 "spacer_rna": designed,
@@ -101,10 +109,15 @@ def test_fei_design_metadata_keeps_mismatched_spacer_in_source_order():
                 "design_id": "HEK3_1_T_to_A_N7",
                 "locus_id": "HEK3_1_T_to_A",
                 "editing_efficiency": float("nan"),
+                "RTS_seq": "TCCTCTGCCATCT",
+                "PBS_seq": "GAGCACGATGCUG",
             },
         ]
     )
     meta = _fei_design_metadata(rows)
-    assert meta["spacer_rna"].tolist() == [designed, genomic]
+    assert meta["spacer"].tolist() == [designed, genomic]
+    assert "spacer_rna" not in meta.columns
     assert meta["mismatch"].tolist() == ["N6", "ST"]
     assert meta["design_id"].tolist() == ["HEK3_1_T_to_A_N6", "HEK3_1_T_to_A_ST"]
+    assert meta["rtt"].tolist() == ["TCCTCTGCCATCT", "TCCTCTGCCATCT"]
+    assert meta["pbs"].tolist() == ["GAGCACGATGCTG", "GAGCACGATGCTG"]

@@ -11,9 +11,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from ..config import get_settings
-from ..format_registry import convert_standardized
 from ..loaders import PEDataLoader
-from ..pipeline.pegrna_design import is_schema_format
 from ..utils.json_utils import dataframe_to_json_records
 from pe_common.data_utils import (
     TARGET_UID_COLUMN,
@@ -430,14 +428,17 @@ class CatalogRepository:
 
             pending.append((descriptor, data, filtered))
 
-        if pending and not summary_only and target_format == "pegrna":
+        from ..format_registry import convert_standardized
+        from ..pipeline.pegrna_design import is_schema_format
+
+        if pending and not summary_only and is_schema_format(target_format):
             # Fill spacer / scaffold / RTT / PBS per datasheet before a merge.
             # The merged descriptor has no scaffold of its own.
             filled_pending: list[tuple[dict[str, Any], pd.DataFrame, pd.DataFrame]] = []
             for descriptor, data, filtered in pending:
                 filled = convert_standardized(
                     filtered,
-                    "pegrna",
+                    target_format,
                     study=descriptor["study"],
                     dataset=descriptor["dataset"],
                     cell_line=descriptor["cell_line"],

@@ -72,14 +72,17 @@ Three stages run on PE-DB startup via `initialize_database()`
 
 Things worth knowing about this pipeline:
 
-- **The standardized schema is the contract.** `pedb filter --format std` is the target window and edit geometry only. `--format genomic` adds `endo_*`. `--format pegrna` adds the designed spacer, scaffold, RTT, and PBS (`spacer_rna` may differ from the protospacer slice). Model converters keep slicing the protospacer. All geometry columns
+- **The standardized schema is the contract.** All geometry columns
   (`protospacer_location_l/r`, `pbs_location_*`, `rtt_location_*`,
   `lha_location_*`, `rha_location_*`) are 0-based half-open `[left, right)`
   offsets into `wt_sequence` / `mut_sequence`. WT and Mut are padded with `N` so
   they share a length; `rtt_location_r` and `rha_location_r` index the **mutated**
   sequence while their `_l` counterparts index WT. Endogenous sheets keep this
   full PE-core layout on a ~200 bp spacer-centered genomic window (offset 90)
-  plus `endo_*` coordinate columns. The full column list is in
+  plus `endo_*` coordinate columns. Standardization also stores the pegRNA as
+  designed (`spacer`, `scaffold`, `rtt`, `pbs`), 5′ to 3′, DNA alphabet.
+  `--format std` returns the edit and pegRNA table. `--format std-genomic-enhanced`
+  adds the genomic coordinates. The full column list is in
   [README § Standardized edit format](../README.md#standardized-edit-format-pe-core).
 - **Export is skipped per dataset, not per study.** `_missing_exported_datasets`
   compares the dataset registry against what is on disk, so a newly registered

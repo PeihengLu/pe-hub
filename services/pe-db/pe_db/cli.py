@@ -69,7 +69,7 @@ def _build_filter_parser(sub: argparse._SubParsersAction) -> None:
         "--format",
         dest="format_",
         default=None,
-        help="Output format: std, genomic, pegrna, or a model format (deepprime, oped, …)",
+        help="Output format: std, std-genomic-enhanced, or a model format (deepprime, oped, …)",
     )
     add_split_arguments(parser)
     parser.add_argument("--summary-only", action="store_true")

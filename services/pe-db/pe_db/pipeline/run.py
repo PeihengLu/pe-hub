@@ -12,6 +12,7 @@ from ..catalog.records import target_context_has_coordinates
 from ..catalog.studies import get_dataset_record
 from .names import _normalize_name
 from .registry import get_pipeline, get_standardizer, iter_pipelines
+from .pegrna_design import materialize_pegrna_design_columns
 from .schema import _attach_endo_coordinate_columns, _drop_unmeasured_efficiency_rows, endo_standard_columns
 
 logger = logging.getLogger(__name__)
@@ -247,6 +248,18 @@ def standardize_pe_data(
         result, label=f"{study}/{normalized_dataset} {cell_line}-{pe_system}"
     )
     if n_dropped:
+        needs_rewrite = True
+
+    from ..formats.common import is_standardized_dataframe
+
+    if is_standardized_dataframe(result):
+        result = materialize_pegrna_design_columns(
+            result,
+            study=study,
+            dataset=normalized_dataset,
+            cell_line=cell_line,
+            pe_system=pe_system,
+        )
         needs_rewrite = True
 
     if needs_rewrite:
